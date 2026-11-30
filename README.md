@@ -47,6 +47,32 @@ Has support for GBA, GBC, and GB titles only.
 
 ---
 
+# Can I fork slot?
+
+Totally! slot is built on the shoulders of giants. In that spirit, go off and transform slot into the software you want it to be.
+
+## Can I call my fork slot?
+
+I'm comfortable sharing the slot name with projects where the following is true:
+
+- The project only supports the Game Boy family of systems.
+- The project has feature parity with a tagged slot release. Exceptions are granted for changes that are dictated by hardware constraints (e.g. memory, no lid, available buttons, screen aspect ratio / resolution etc.).
+- The project doesn't suggest it's an official release or affiliated with the original project.
+
+Basically, if it's the same exact slot experience just ported to another device, I'm comfortable sharing the name.
+
+If you want to add additional systems or add / remove features, I ask that you use a different name.
+
+Official slot releases only come from this repo and [slot-cfw.fyi](https://slot-cfw.fyi).
+
+## Do you endorse any forks?
+
+I do! FrankieT19 made an [awesome port of slot](https://github.com/FrankieT19/slot-advance) that runs on EZ‑Flash Omega carts for the OG GBA.
+
+I'm happy to share the name in this instance since it only supports the Game Boy family of systems and the changes made are due to hardware constraints. I'm still baffled to see slot running on original hardware!
+
+---
+
 # AI Disclosure
 
 The Rust frontend, and the SVGs on [slot-cfw.fyi](https://slot-cfw.fyi), were put together by Claude.
