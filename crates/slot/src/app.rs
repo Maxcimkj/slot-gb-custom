@@ -52,6 +52,17 @@ use slot_store::{
 };
 
 pub const RECORDING: &str = "Recording";
+
+pub const ANDROID_HIDDEN: [QuickRow; 8] = [
+    QuickRow::Wifi,
+    QuickRow::DateTime,
+    QuickRow::Nickname,
+    QuickRow::LidOff,
+    QuickRow::CheckUpdates,
+    QuickRow::Network,
+    QuickRow::Brightness,
+    QuickRow::PlayBrightness,
+];
 pub const CLASH_MARK: &str = "!";
 
 #[derive(Copy, Clone, Debug)]
@@ -843,6 +854,7 @@ pub struct App {
     wifi_held: bool,
     wifi_boot_blocked: bool,
     wifi_probe: Option<(PathBuf, Millis)>,
+    on_android: bool,
     core_stale: bool,
     studio_saving: Option<String>,
     studio_write: Option<(std::thread::JoinHandle<bool>, Box<crate::studio::Studio>)>,
@@ -1068,6 +1080,7 @@ impl App {
             wifi_held: false,
             wifi_boot_blocked: false,
             wifi_probe: None,
+            on_android: false,
             core_stale: false,
             studio_saving: None,
             studio_write: None,
@@ -3795,6 +3808,9 @@ impl App {
         if self.wifi_probe.is_some() {
             hidden.extend([QuickRow::Network, QuickRow::Wifi]);
         }
+        if self.on_android {
+            hidden.extend(ANDROID_HIDDEN);
+        }
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
         }
@@ -6301,7 +6317,10 @@ impl App {
                     row: QuickRow::About,
                 }
             }
-            Phase::About if action == Action::Restart || action == Action::GbaDown(Btn::X) => {
+            Phase::About
+                if !self.on_android
+                    && (action == Action::Restart || action == Action::GbaDown(Btn::X)) =>
+            {
                 self.begin_restart()
             }
             Phase::QuickMenu { row } => self.quick_menu_input(row, action),
@@ -7125,6 +7144,9 @@ impl App {
         }
         let unmuted = kind == HudKind::Volume && std::mem::take(self.muted_mut());
         let moved = self.set_level(kind, value);
+        if kind == HudKind::Volume {
+            self.volume_to_system();
+        }
         let (shown, now) = (self.hud_value(kind, value), self.now());
         self.hud.show(kind, shown, self.muted(), now);
         if unmuted && !moved {
@@ -7193,6 +7215,7 @@ impl App {
         self.vol_before.clear();
         let muted = !self.muted();
         *self.muted_mut() = muted;
+        self.volume_to_system();
         self.hud
             .show(HudKind::Volume, self.output_volume(), muted, now);
         self.persist_soon();
@@ -7291,6 +7314,26 @@ impl App {
             0
         } else {
             self.level()
+        }
+    }
+
+    pub fn applied_volume(&self) -> u8 {
+        match self.on_android {
+            true => 100,
+            false => self.output_volume(),
+        }
+    }
+
+    pub fn adopt_system_volume(&mut self, percent: u8) {
+        *self.level_mut() = percent.min(VOLUME_MAX);
+        *self.muted_mut() = false;
+        self.persist_soon();
+    }
+
+    fn volume_to_system(&mut self) {
+        let volume = self.output_volume();
+        if let (true, Some(power)) = (self.on_android, &mut self.power) {
+            power.set_volume(volume);
         }
     }
 
@@ -8907,7 +8950,9 @@ impl App {
             false => faces.legend,
         };
         self.draw_side_legend(back, false, self.legend_y(), out);
-        self.draw_side_legend(restart, true, self.legend_y(), out);
+        if !self.on_android {
+            self.draw_side_legend(restart, true, self.legend_y(), out);
+        }
     }
 
     fn draw_menu_legends(&self, row: QuickRow, y: f32, out: &mut Vec<Draw>) {
@@ -10970,7 +11015,7 @@ impl App {
     }
 
     pub fn on_doze_timeout(&mut self) {
-        if !matches!(self.phase, Phase::Doze { .. }) {
+        if self.on_android || !matches!(self.phase, Phase::Doze { .. }) {
             return;
         }
         self.begin_power_off();
@@ -11346,6 +11391,22 @@ impl App {
     pub fn connect_wifi(&mut self) {
         if self.wifi_wanted() {
             self.hold_wifi();
+        }
+    }
+
+    pub fn set_on_android(&mut self, on: bool) {
+        self.on_android = on;
+    }
+
+    pub fn use_system_clock(&mut self, zone: Option<slot_store::Zone>) {
+        if let Some(zone) = zone {
+            self.state.zone = zone;
+        }
+        tell_libc_the_zone(self.state.zone);
+        self.state.clock_set = true;
+        self.persist();
+        if matches!(self.phase, Phase::SetClock { .. }) {
+            self.start();
         }
     }
 
@@ -13410,7 +13471,7 @@ impl App {
     }
 
     pub fn restart_chord(&self) -> bool {
-        matches!(self.phase, Phase::About) && self.update.is_none()
+        !self.on_android && matches!(self.phase, Phase::About) && self.update.is_none()
     }
 
     pub fn update_offered(&self) -> bool {
@@ -15372,7 +15433,7 @@ impl App {
     }
 
     fn doze_expired(&self) -> bool {
-        if self.link_active() {
+        if self.on_android || self.link_active() {
             return false;
         }
         let (Phase::Doze { .. }, Some(power)) = (&self.phase, &self.power) else {

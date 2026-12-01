@@ -20,11 +20,15 @@ pub mod card_log;
 pub mod cart_faces;
 pub mod core;
 pub mod core_picker;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 pub mod crash;
-#[cfg(not(unix))]
+#[cfg(any(not(unix), target_os = "android"))]
 pub mod crash {
     pub fn install() {}
+
+    pub fn stopping() -> bool {
+        false
+    }
 }
 pub mod drc;
 pub mod ds_view;

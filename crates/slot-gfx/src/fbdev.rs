@@ -38,6 +38,7 @@ type SwapInterval = unsafe extern "C" fn(Ptr, i32) -> u32;
 type GetProcAddress = unsafe extern "C" fn(*const c_char) -> *const c_void;
 type GetError = unsafe extern "C" fn() -> i32;
 type Terminate = unsafe extern "C" fn(Ptr) -> u32;
+type DestroySurface = unsafe extern "C" fn(Ptr, Ptr) -> u32;
 
 pub(crate) struct Egl {
     pub(crate) get_display: GetDisplay,
@@ -54,6 +55,8 @@ pub(crate) struct Egl {
     pub(crate) get_proc_address: GetProcAddress,
     pub(crate) get_error: GetError,
     pub(crate) terminate: Terminate,
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) destroy_surface: DestroySurface,
     pub(crate) lib: Library,
 }
 
@@ -146,6 +149,7 @@ impl Egl {
                 get_proc_address: sym(&lib, "eglGetProcAddress")?,
                 get_error: sym(&lib, "eglGetError")?,
                 terminate: sym(&lib, "eglTerminate")?,
+                destroy_surface: sym(&lib, "eglDestroySurface")?,
                 lib,
             })
         }
@@ -174,41 +178,7 @@ impl FbdevSurface {
         let egl = Egl::load()?;
         let gles = open("libGLESv2.so.2").or_else(|_| open("libGLESv2.so"))?;
         unsafe {
-            let display = (egl.get_display)(std::ptr::null_mut());
-            if display.is_null() {
-                return Err(egl.fail("eglGetDisplay"));
-            }
-            if (egl.initialize)(display, std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
-                return Err(egl.fail("eglInitialize"));
-            }
-            if (egl.bind_api)(EGL_OPENGL_ES_API) == 0 {
-                return Err(egl.fail("eglBindAPI"));
-            }
-            let attrs = [
-                EGL_SURFACE_TYPE,
-                EGL_WINDOW_BIT,
-                EGL_RED_SIZE,
-                8,
-                EGL_GREEN_SIZE,
-                8,
-                EGL_BLUE_SIZE,
-                8,
-                EGL_ALPHA_SIZE,
-                0,
-                EGL_RENDERABLE_TYPE,
-                EGL_OPENGL_ES2_BIT,
-                EGL_NONE,
-            ];
-            let mut config: Ptr = std::ptr::null_mut();
-            let mut found = 0;
-            if (egl.choose_config)(display, attrs.as_ptr(), &mut config, 1, &mut found) == 0 {
-                return Err(egl.fail("eglChooseConfig"));
-            }
-            if found == 0 {
-                return Err(GfxError::Context(
-                    "eglChooseConfig: no es2 window config with 8/8/8 colour".into(),
-                ));
-            }
+            let (display, config) = egl_config(&egl)?;
             let mut window = Box::new(FbdevWindow {
                 width: hint.0 as u16,
                 height: hint.1 as u16,
@@ -227,16 +197,7 @@ impl FbdevSurface {
             if surface.is_null() {
                 return Err(egl.fail("eglCreateWindowSurface"));
             }
-            let context_attrs = [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE];
-            let context = (egl.create_context)(
-                display,
-                config,
-                std::ptr::null_mut(),
-                context_attrs.as_ptr(),
-            );
-            if context.is_null() {
-                return Err(egl.fail("eglCreateContext"));
-            }
+            let context = egl_context(&egl, display, config)?;
             if (egl.make_current)(display, surface, surface, context) == 0 {
                 return Err(egl.fail("eglMakeCurrent"));
             }
@@ -255,7 +216,60 @@ impl FbdevSurface {
     }
 }
 
-fn query_size(egl: &Egl, display: Ptr, surface: Ptr) -> Option<(u32, u32)> {
+pub(crate) unsafe fn egl_config(egl: &Egl) -> Result<(Ptr, Ptr), GfxError> {
+    let display = (egl.get_display)(std::ptr::null_mut());
+    if display.is_null() {
+        return Err(egl.fail("eglGetDisplay"));
+    }
+    if (egl.initialize)(display, std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
+        return Err(egl.fail("eglInitialize"));
+    }
+    if (egl.bind_api)(EGL_OPENGL_ES_API) == 0 {
+        return Err(egl.fail("eglBindAPI"));
+    }
+    let attrs = [
+        EGL_SURFACE_TYPE,
+        EGL_WINDOW_BIT,
+        EGL_RED_SIZE,
+        8,
+        EGL_GREEN_SIZE,
+        8,
+        EGL_BLUE_SIZE,
+        8,
+        EGL_ALPHA_SIZE,
+        0,
+        EGL_RENDERABLE_TYPE,
+        EGL_OPENGL_ES2_BIT,
+        EGL_NONE,
+    ];
+    let mut config: Ptr = std::ptr::null_mut();
+    let mut found = 0;
+    if (egl.choose_config)(display, attrs.as_ptr(), &mut config, 1, &mut found) == 0 {
+        return Err(egl.fail("eglChooseConfig"));
+    }
+    if found == 0 {
+        return Err(GfxError::Context(
+            "eglChooseConfig: no es2 window config with 8/8/8 colour".into(),
+        ));
+    }
+    Ok((display, config))
+}
+
+pub(crate) unsafe fn egl_context(egl: &Egl, display: Ptr, config: Ptr) -> Result<Ptr, GfxError> {
+    let context_attrs = [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE];
+    let context = (egl.create_context)(
+        display,
+        config,
+        std::ptr::null_mut(),
+        context_attrs.as_ptr(),
+    );
+    if context.is_null() {
+        return Err(egl.fail("eglCreateContext"));
+    }
+    Ok(context)
+}
+
+pub(crate) fn query_size(egl: &Egl, display: Ptr, surface: Ptr) -> Option<(u32, u32)> {
     let (mut w, mut h) = (0, 0);
     unsafe {
         if (egl.query_surface)(display, surface, EGL_WIDTH, &mut w) == 0

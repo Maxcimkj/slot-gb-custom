@@ -375,7 +375,7 @@ fn contact_sheet() {
     let Some((_s, mut c)) = compositor() else {
         return;
     };
-    for panel in [(720, 720), (1024, 768)] {
+    for panel in [(720, 720), (1024, 768), (960, 640)] {
         shelf(&mut c, panel, &[]);
         shelf(&mut c, panel, &[Btn::Menu]);
         shelf(&mut c, panel, &[Btn::Menu, Btn::A]);

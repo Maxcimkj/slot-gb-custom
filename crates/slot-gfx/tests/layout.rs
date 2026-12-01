@@ -44,6 +44,11 @@ fn the_canvas_is_720_by_480_on_a_panel_that_is_not_4_by_3() {
 }
 
 #[test]
+fn the_konkr_panel_draws_the_720_by_480_layout() {
+    assert_eq!(Canvas::of((960, 640)), Canvas { w: 720.0, h: 480.0 });
+}
+
+#[test]
 fn the_game_area_on_a_4_by_3_panel_is_3_by_2_at_the_top_or_the_middle() {
     assert_eq!(game_rect((640, 480), true), (0, 0, 640, 427));
     assert_eq!(game_rect((640, 480), false), (0, 27, 640, 427));

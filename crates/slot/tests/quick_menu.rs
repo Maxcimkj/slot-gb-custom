@@ -1992,3 +1992,17 @@ fn battery_display_steps_through_its_three_choices_and_is_saved() {
         Some(QuickValue::Percentage)
     );
 }
+
+#[test]
+fn android_about_has_no_restart() {
+    let (_d, mut a, _) = on_carousel();
+    a.set_on_android(true);
+    open_at(&mut a, QuickRow::About);
+    press(&mut a, Btn::A);
+    assert!(matches!(a.phase(), Phase::About), "{:?}", a.phase());
+    press(&mut a, Btn::X);
+    assert!(!a.restarting(), "X restarted on Android");
+    a.apply(slot_input::Action::Restart);
+    assert!(!a.restarting(), "the chord restarted on Android");
+    assert!(!a.restart_chord());
+}

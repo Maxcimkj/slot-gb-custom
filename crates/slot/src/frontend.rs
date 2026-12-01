@@ -1614,6 +1614,14 @@ impl Frontend {
         self.session.app_mut().repair();
     }
 
+    pub fn close_audio(&mut self) {
+        self.session.close_audio();
+    }
+
+    pub fn reopen_audio(&mut self) {
+        self.session.reopen_audio();
+    }
+
     pub fn poweroff(&mut self) {
         self.session.close_audio();
         self.session.app_mut().poweroff();
@@ -1632,7 +1640,12 @@ fn wifi_worker(root: &std::path::Path) -> crate::wifi::Wifi {
     crate::wifi::sp::device_wifi(root)
 }
 
-#[cfg(not(feature = "device"))]
+#[cfg(feature = "android")]
+fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
+    crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::new(vec![], &[])))
+}
+
+#[cfg(not(any(feature = "device", feature = "android")))]
 fn wifi_worker(_root: &std::path::Path) -> crate::wifi::Wifi {
     crate::wifi::Wifi::spawn(Box::new(crate::wifi::Fake::joined()))
 }
