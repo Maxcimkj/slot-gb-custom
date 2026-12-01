@@ -76,7 +76,7 @@ pub fn recess() -> [f32; 4] {
 
 const LIP_Y: f32 = BAND_Y;
 
-const SEATED_Y: f32 = BAY_Y + 4.0;
+const SEATED_Y: f32 = BAY_Y;
 
 pub fn seated_rect(canvas: Canvas, platform: slot_store::Platform) -> [f32; 4] {
     let (sw, sh) = seated_box(platform);
