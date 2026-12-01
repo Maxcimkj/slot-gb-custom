@@ -49,7 +49,11 @@ Has support for GBA, GBC, and GB titles only.
 
 # Can I fork slot?
 
-Totally! slot is built on the shoulders of giants. In that spirit, go off and transform slot into the software you want it to be.
+Totally! slot is built on the shoulders of giants.
+
+mGBA, gpSP, and Gambatte are long-standing projects that enabled me to make this stupid little frontend.
+
+In that same spirit, go transform slot into the software you want it to be!
 
 ## Can I call my fork slot?
 
@@ -63,11 +67,11 @@ Basically, if it's the same exact slot experience just ported to another device,
 
 If you want to add additional systems or add / remove features, I ask that you use a different name.
 
-Official slot releases only come from this repo and [slot-cfw.fyi](https://slot-cfw.fyi).
+Believe in your fork's identity as much as you believe in the features added.
 
 ## Do you endorse any forks?
 
-I do! FrankieT19 made an [awesome port of slot](https://github.com/FrankieT19/slot-advance) that runs on EZ‑Flash Omega carts for the OG GBA.
+I do! FrankieT19 made an [awesome port of slot](https://github.com/FrankieT19/slot-advance) that runs on EZ-Flash Omega carts for the OG GBA.
 
 I'm happy to share the name in this instance since it only supports the Game Boy family of systems and the changes made are due to hardware constraints. I'm still baffled to see slot running on original hardware!
 
@@ -82,7 +86,7 @@ My goal with this project was to recreate the feeling of playing my GBA SP in th
 but with a few modern creature comforts.
 
 Nothing about this project is exciting or groundbreaking from a technological perspective, and as a
-result, I delegated the glue code. mGBA, gpSP and Gambatte have been around forever and are the true stars of
+result, I delegated the glue code. mGBA, gpSP, and Gambatte have been around forever and are the true stars of
 this show. The incredible skeuomorphic art is the work of [Markus](https://github.com/MarkusMaribu), an
 artist who saw the bare-bones version and offered to dress it up.
 
