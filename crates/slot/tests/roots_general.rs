@@ -6,7 +6,7 @@ use slot_input::Action;
 use slot_ui::QuickRow;
 
 #[test]
-fn the_general_page_is_five_rows() {
+fn the_general_page_holds_the_shelf_and_device_rows() {
     assert_eq!(
         QuickRow::GENERAL,
         [
@@ -15,6 +15,9 @@ fn the_general_page_is_five_rows() {
             QuickRow::WallpaperTint,
             QuickRow::ShelfMode,
             QuickRow::Recents,
+            QuickRow::Wifi,
+            QuickRow::DateTime,
+            QuickRow::Nickname,
         ]
     );
 }

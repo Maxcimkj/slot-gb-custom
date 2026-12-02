@@ -681,7 +681,7 @@ mod screen {
                 _surface: surface,
             };
             r.tap(Btn::Menu);
-            for _ in 0..QuickRow::Network.position(&[]) {
+            for _ in 0..QuickRow::Network.position(&r.f.app().hidden_rows()) {
                 r.tap(Btn::Down);
             }
             r.tap(Btn::A);

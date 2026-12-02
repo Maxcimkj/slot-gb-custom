@@ -5,6 +5,7 @@ use slot::app::{App, Phase};
 use slot::video_mode::VideoMode;
 use slot_gfx::ScreenEffect;
 use slot_store::{write_slot_state, Platform, Shader, SlotState};
+#[cfg(not(feature = "nds"))]
 use slot_ui::QuickRow;
 use tempfile::TempDir;
 
@@ -40,6 +41,7 @@ fn playing(platform: Platform, state: SlotState) -> (TempDir, App) {
     (d, a)
 }
 
+#[cfg(not(feature = "nds"))]
 fn shown(a: &App, page: &[QuickRow]) -> Vec<QuickRow> {
     let hidden = a.hidden_rows();
     page.iter()
@@ -68,21 +70,42 @@ fn a_saved_shader_is_ignored() {
     assert_eq!(a.screen_effect(), ScreenEffect::Simpletex);
 }
 
+#[cfg(not(feature = "nds"))]
 #[test]
-fn the_screen_pages_hold_only_what_stays() {
+fn the_main_menu_has_no_screen_row_since_its_settings_are_shortcuts() {
     let (_d, a) = playing(Platform::Gba, SlotState::default());
-    assert_eq!(shown(&a, &QuickRow::SCREEN_GENERAL), [QuickRow::Brightness]);
     assert_eq!(
-        shown(&a, &QuickRow::SCREEN_GBA),
-        [QuickRow::GbaColourCorrection]
+        shown(&a, &QuickRow::MAIN),
+        [
+            QuickRow::General,
+            QuickRow::Controls,
+            QuickRow::Network,
+            QuickRow::About,
+        ]
     );
+}
+
+#[cfg(not(feature = "nds"))]
+#[test]
+fn the_brightness_shortcut_still_works_with_the_row_gone() {
+    let (d, mut a) = playing(Platform::Gba, SlotState::default());
+    let before = a.brightness();
+    a.apply(slot_input::Action::BrightnessDown);
+    a.flush_state();
+    assert_eq!(slot_store::read_slot_state(d.path()).brightness, before - 1);
+}
+
+#[cfg(not(feature = "nds"))]
+#[test]
+fn the_colour_shortcut_still_flips_and_saves_with_the_rows_gone() {
+    let (d, mut a) = playing(Platform::Gba, SlotState::default());
+    let before = a.colour_correction();
+    a.apply(slot_input::Action::ColourCorrectionToggle);
+    assert_ne!(a.colour_correction(), before);
+    a.flush_state();
     assert_eq!(
-        shown(&a, &QuickRow::SCREEN_GBC),
-        [QuickRow::GbcColourCorrection]
-    );
-    assert_eq!(
-        shown(&a, &QuickRow::SCREEN_GB),
-        [QuickRow::GbColourCorrection, QuickRow::GbPalette]
+        slot_store::read_slot_state(d.path()).colour_correction_gba,
+        !before
     );
 }
 

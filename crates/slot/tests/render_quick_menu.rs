@@ -122,13 +122,16 @@ fn the_quick_menu_renders_full_screen() {
     let flat = [0x05, 0x05, 0x08];
     let mut bar_on = QuickRow::MAIN[0];
     let mut tips = Vec::new();
+    let hidden = f.app().hidden_rows();
     for (name, selected) in [
         ("general", QuickRow::General),
         ("screen", QuickRow::Screen),
         ("network", QuickRow::Network),
-        ("system", QuickRow::System),
-    ] {
-        for _ in bar_on.position(&[])..selected.position(&[]) {
+    ]
+    .into_iter()
+    .filter(|(_, r)| !hidden.contains(r))
+    {
+        for _ in bar_on.position(&hidden)..selected.position(&hidden) {
             tap(&mut f, &mut input, Btn::Down);
         }
         bar_on = selected;
@@ -141,8 +144,8 @@ fn the_quick_menu_renders_full_screen() {
         );
 
         let mut spans = Vec::new();
-        for row in QuickRow::MAIN {
-            let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &[]) as usize;
+        for row in QuickRow::General.shown(&hidden) {
+            let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &hidden) as usize;
             let from = match row == selected {
                 true => {
                     let p = beside(name, pointer(&px, top));
@@ -186,7 +189,7 @@ fn the_quick_menu_renders_full_screen() {
         "the pointer moves from row to row: {tips:?}"
     );
 
-    for _ in QuickRow::General.position(&[])..QuickRow::System.position(&[]) {
+    for _ in QuickRow::General.position(&[])..bar_on.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Up);
     }
     tap(&mut f, &mut input, Btn::A);
@@ -220,6 +223,7 @@ fn the_quick_menu_renders_full_screen() {
     );
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn the_game_boy_page_shows_the_palette_by_name() {
     let Ok(surface) = HeadlessSurface::new() else {
@@ -333,6 +337,7 @@ fn the_general_page_renders() {
     composed(&mut f, &mut c, "general-bottom");
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn the_general_screen_page_renders() {
     let Ok(surface) = HeadlessSurface::new() else {
@@ -512,24 +517,21 @@ impl slot::update::UpdateJobs for Answers {
 
 fn open_network(f: &mut Frontend, input: &mut Script) {
     tap(f, input, Btn::Menu);
-    for _ in 0..QuickRow::Network.position(&[]) {
+    for _ in 0..QuickRow::Network.position(&f.app().hidden_rows()) {
         tap(f, input, Btn::Down);
     }
     tap(f, input, Btn::A);
     assert_eq!(f.app().quick_menu(), Some(QuickRow::Server));
 }
 
-fn open_system(f: &mut Frontend, input: &mut Script) {
+fn open_general(f: &mut Frontend, input: &mut Script) {
     tap(f, input, Btn::Menu);
-    for _ in 0..QuickRow::System.position(&[]) {
-        tap(f, input, Btn::Down);
-    }
     tap(f, input, Btn::A);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::Wifi));
+    assert_eq!(f.app().quick_menu(), Some(QuickRow::Theme));
 }
 
 fn open_wifi(f: &mut Frontend, input: &mut Script) {
-    open_system(f, input);
+    open_general(f, input);
     for _ in 0..QuickRow::Wifi.position(&f.app().hidden_rows()) {
         tap(f, input, Btn::Down);
     }
@@ -538,7 +540,7 @@ fn open_wifi(f: &mut Frontend, input: &mut Script) {
 }
 
 fn open_check_for_updates(f: &mut Frontend, input: &mut Script) {
-    open_system(f, input);
+    open_network(f, input);
     for _ in 0..QuickRow::CheckUpdates.position(&f.app().hidden_rows()) {
         tap(f, input, Btn::Down);
     }
@@ -790,7 +792,7 @@ fn the_update_scene_renders_each_moment() {
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::Menu);
-    open_system(&mut f, &mut input);
+    open_network(&mut f, &mut input);
     for _ in 0..QuickRow::CheckUpdates.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
@@ -899,7 +901,7 @@ fn the_tools_page_opens_offline_and_its_rows_ask_for_wifi() {
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::Network.position(&[]) {
+    for _ in 0..QuickRow::Network.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
     tap(&mut f, &mut input, Btn::A);
@@ -936,17 +938,17 @@ fn nickname_value_glow(name: &str, nickname: &str) -> u8 {
     common::connect(f.app_mut());
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
-    open_system(&mut f, &mut input);
-    for _ in 0..QuickRow::CheckUpdates.position(&f.app().hidden_rows()) {
+    open_general(&mut f, &mut input);
+    for _ in 0..QuickRow::DateTime.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::CheckUpdates));
+    assert_eq!(f.app().quick_menu(), Some(QuickRow::DateTime));
     let px = composed(&mut f, &mut c, name);
     let hidden = f.app().hidden_rows();
     let top = slot_ui::quick_row_top_at(
         slot_ui::Canvas::FRAMED,
         QuickRow::Nickname,
-        QuickRow::CheckUpdates,
+        QuickRow::DateTime,
         &hidden,
     ) as usize;
     let mut glow = 0u8;

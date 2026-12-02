@@ -69,8 +69,7 @@ fn hide_empty_pages(mut hidden: Vec<QuickRow>) -> Vec<QuickRow> {
     }
 }
 
-pub const ANDROID_HIDDEN: [QuickRow; 8] = [
-    QuickRow::System,
+pub const ANDROID_HIDDEN: [QuickRow; 7] = [
     QuickRow::Wifi,
     QuickRow::DateTime,
     QuickRow::Nickname,
@@ -2914,7 +2913,6 @@ impl App {
             | QuickRow::ScreenGb
             | QuickRow::Overlay
             | QuickRow::General
-            | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite
@@ -3426,6 +3424,15 @@ impl App {
             hidden.push(QuickRow::WallpaperTint);
         }
         hidden.extend([QuickRow::GbaShader, QuickRow::GbShader, QuickRow::GbcShader]);
+        if !cfg!(feature = "nds") {
+            hidden.extend([
+                QuickRow::GbaColourCorrection,
+                QuickRow::GbcColourCorrection,
+                QuickRow::GbColourCorrection,
+                QuickRow::GbPalette,
+                QuickRow::Screen,
+            ]);
+        }
         hidden.extend([QuickRow::ControlsShelf, QuickRow::ControlsCollections]);
         if !self.server_allowed() {
             hidden.push(QuickRow::Server);
@@ -6004,7 +6011,6 @@ impl App {
             | QuickRow::ScreenGb
             | QuickRow::Shortcuts
             | QuickRow::General
-            | QuickRow::System
             | QuickRow::Network
             | QuickRow::Romm
             | QuickRow::Wifi
@@ -6203,7 +6209,6 @@ impl App {
             | QuickRow::ScreenGb
             | QuickRow::Overlay
             | QuickRow::General
-            | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite

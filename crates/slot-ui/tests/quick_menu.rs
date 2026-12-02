@@ -82,7 +82,7 @@ fn the_fast_forward_row_offers_off_a_slow_speed_and_the_four_ceilings() {
 fn the_rows_run_in_the_order_the_user_chose() {
     assert_eq!(
         QuickRow::MAIN.map(QuickRow::label),
-        ["Shelf", "Controls", "Screen", "Tools", "System", "About"]
+        ["General", "Controls", "Screen", "Tools", "About"]
     );
     assert_eq!(
         QuickRow::GENERAL.map(QuickRow::label),
@@ -91,12 +91,11 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Wallpaper",
             "Wallpaper Tint",
             "Shelf Mode",
-            "Recents"
+            "Recents",
+            "Wi-Fi",
+            "Date & Time",
+            "Nickname"
         ]
-    );
-    assert_eq!(
-        QuickRow::SYSTEM.map(QuickRow::label),
-        ["Wi-Fi", "Date & Time", "Nickname", "Check for Updates"]
     );
     assert_eq!(
         QuickRow::NETWORK.map(QuickRow::label).to_vec(),
@@ -169,8 +168,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::RommServer,
             QuickRow::RommPort,
             QuickRow::RommPair,
-            QuickRow::RommDisconnect,
-            QuickRow::System
+            QuickRow::RommDisconnect
         ]
     );
     for page in [
@@ -178,7 +176,6 @@ fn the_rows_run_in_the_order_the_user_chose() {
         &QuickRow::SCREEN[..],
         &QuickRow::SCREEN_GENERAL[..],
         &QuickRow::GENERAL[..],
-        &QuickRow::SYSTEM[..],
         &QuickRow::NETWORK[..],
         &QuickRow::ROMM[..],
         &QuickRow::PLAY[..],
@@ -198,7 +195,7 @@ fn a_hidden_row_is_stepped_over_and_takes_no_place() {
     let hidden = [QuickRow::WallpaperTint, QuickRow::DateTime];
     assert_eq!(QuickRow::Wallpaper.down(&hidden), QuickRow::ShelfMode);
     assert_eq!(QuickRow::ShelfMode.up(&hidden), QuickRow::Wallpaper);
-    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::Recents);
+    assert_eq!(QuickRow::Theme.up(&hidden), QuickRow::Nickname);
     assert_eq!(QuickRow::ShelfMode.position(&hidden), 2);
     assert_eq!(QuickRow::Wallpaper.down(&[]), QuickRow::WallpaperTint);
     assert_eq!(QuickRow::ShelfMode.position(&[]), 3);
@@ -413,7 +410,10 @@ fn fetch_legends_are_built_like_the_other_prompts() {
 
 #[test]
 fn fetch_art_sits_below_romm_on_the_tools_page() {
-    assert!(!slot_ui::QuickRow::NETWORK.contains(&slot_ui::QuickRow::CheckUpdates));
+    assert_eq!(
+        slot_ui::QuickRow::NETWORK.last(),
+        Some(&slot_ui::QuickRow::CheckUpdates)
+    );
     assert_eq!(slot_ui::QuickRow::NETWORK[2], slot_ui::QuickRow::FetchArt);
     assert_eq!(slot_ui::QuickRow::FetchArt.label(), "Fetch Missing Art");
     assert!(slot_ui::QuickRow::FetchArt.opens());
@@ -440,7 +440,7 @@ fn server_sits_first_on_the_tools_page() {
     assert_eq!(QuickRow::Network.child(), Some(QuickRow::Server));
     assert!(!QuickRow::MAIN.contains(&QuickRow::Server));
     assert_eq!(QuickRow::Server.parent(), Some(QuickRow::Network));
-    assert_eq!(QuickRow::MAIN.len(), 6);
+    assert_eq!(QuickRow::MAIN.len(), 5);
     assert_eq!(QuickRow::NETWORK.len(), tools_labels().len());
     assert_eq!(QuickRow::Server.label(), "Gamebit");
     assert!(QuickRow::Server.opens());
@@ -528,6 +528,7 @@ fn tools_labels() -> Vec<&'static str> {
     if cfg!(feature = "nds") {
         labels.push("Fetch Box Art");
     }
+    labels.push("Check for Updates");
     labels
 }
 

@@ -26,7 +26,6 @@ fn the_game_page_is_gone() {
             QuickRow::Controls,
             QuickRow::Screen,
             QuickRow::Network,
-            QuickRow::System,
             QuickRow::About,
         ]
     );

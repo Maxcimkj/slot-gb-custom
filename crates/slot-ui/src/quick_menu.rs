@@ -103,11 +103,10 @@ pub enum QuickRow {
     RommPairedServer,
     RommDisconnect,
     Overlay,
-    System,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 93 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 92 + cfg!(feature = "nds") as usize] = [
         QuickRow::Screen,
         QuickRow::DateTime,
         QuickRow::About,
@@ -202,41 +201,36 @@ impl QuickRow {
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
         QuickRow::Overlay,
-        QuickRow::System,
     ];
 
-    pub const MAIN: [QuickRow; 6] = [
+    pub const MAIN: [QuickRow; 5] = [
         QuickRow::General,
         QuickRow::Controls,
         QuickRow::Screen,
         QuickRow::Network,
-        QuickRow::System,
         QuickRow::About,
     ];
 
-    pub const GENERAL: [QuickRow; 5] = [
+    pub const GENERAL: [QuickRow; 8] = [
         QuickRow::Theme,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
         QuickRow::Recents,
-    ];
-
-    pub const SYSTEM: [QuickRow; 4] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
-        QuickRow::CheckUpdates,
     ];
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 3 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 4 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
         QuickRow::FetchArt,
         #[cfg(feature = "nds")]
         QuickRow::FetchBoxArt,
+        QuickRow::CheckUpdates,
     ];
 
     pub const ROMM: [QuickRow; 8] = [
@@ -376,12 +370,14 @@ impl QuickRow {
             | QuickRow::WallpaperTint
             | QuickRow::Theme
             | QuickRow::Recents
-            | QuickRow::ShelfMode => &QuickRow::GENERAL,
-            QuickRow::Wifi | QuickRow::DateTime | QuickRow::CheckUpdates | QuickRow::Nickname => {
-                &QuickRow::SYSTEM
-            }
+            | QuickRow::ShelfMode
+            | QuickRow::Wifi
+            | QuickRow::DateTime
+            | QuickRow::Nickname => &QuickRow::GENERAL,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
-            QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server => &QuickRow::NETWORK,
+            QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server | QuickRow::CheckUpdates => {
+                &QuickRow::NETWORK
+            }
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => &QuickRow::NETWORK,
             QuickRow::RommProtocol
@@ -428,7 +424,6 @@ impl QuickRow {
             QuickRow::GameUp => Some(QuickRow::ControlsInGame),
             QuickRow::ScSave => Some(QuickRow::Shortcuts),
             QuickRow::Theme => Some(QuickRow::General),
-            QuickRow::Wifi => Some(QuickRow::System),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
             QuickRow::WifiPower => Some(QuickRow::Wifi),
@@ -457,7 +452,6 @@ impl QuickRow {
             QuickRow::Settings => Some(QuickRow::PLAY_SCREEN[0]),
             QuickRow::Shortcuts => Some(QuickRow::SHORTCUTS[0]),
             QuickRow::General => Some(QuickRow::GENERAL[0]),
-            QuickRow::System => Some(QuickRow::SYSTEM[0]),
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
             QuickRow::Wifi => Some(QuickRow::WIFI[0]),
@@ -516,8 +510,7 @@ impl QuickRow {
             QuickRow::Guide => "Guide",
             QuickRow::Settings => "Settings",
             QuickRow::ExitGame => "Exit Game",
-            QuickRow::General => "Shelf",
-            QuickRow::System => "System",
+            QuickRow::General => "General",
             QuickRow::FetchArt => "Fetch Missing Art",
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => "Fetch Box Art",
@@ -606,7 +599,6 @@ impl QuickRow {
                 | QuickRow::Settings
                 | QuickRow::ExitGame
                 | QuickRow::General
-                | QuickRow::System
                 | QuickRow::Controls
                 | QuickRow::ControlsShelf
                 | QuickRow::ControlsCollections
@@ -1599,7 +1591,6 @@ fn scrolls(page: &[QuickRow]) -> bool {
         &QuickRow::SHORTCUTS,
         &QuickRow::GENERAL,
         &QuickRow::PLAY_SCREEN,
-        &QuickRow::SYSTEM,
     ]
     .contains(&page)
 }

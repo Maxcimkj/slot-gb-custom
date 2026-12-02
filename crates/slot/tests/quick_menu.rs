@@ -6,10 +6,9 @@ use common::{
 };
 use slot::app::{App, Phase};
 use slot_input::{Action, Btn};
-use slot_store::{
-    read_slot_state, write_slot_state, Appearance, GbColors, GbPalette, SlotState, WallpaperPick,
-    Zone,
-};
+use slot_store::{read_slot_state, write_slot_state, Appearance, SlotState, WallpaperPick, Zone};
+#[cfg(feature = "nds")]
+use slot_store::{GbColors, GbPalette};
 use slot_ui::{
     Draw, Icon, QuickMenuFaces, QuickRow, QuickValue, TexId, Toast, HINT_EDGE, MENU_PAD, MOUTH_H,
     OUT_H, OUT_W,
@@ -238,20 +237,24 @@ fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
         Some(QuickRow::About),
         "up from the top did not wrap to the bottom"
     );
+    let hidden = a.hidden_rows();
     for want in [
         QuickRow::General,
         QuickRow::Controls,
         QuickRow::Screen,
         QuickRow::Network,
-        QuickRow::System,
         QuickRow::About,
         QuickRow::General,
-    ] {
+    ]
+    .into_iter()
+    .filter(|r| !hidden.contains(r))
+    {
         press(&mut a, Btn::Down);
         assert_eq!(a.quick_menu(), Some(want));
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn each_systems_colour_correction_flips_on_either_arrow_and_saves_alone() {
     let saved = |d: &TempDir| {
@@ -292,6 +295,7 @@ fn each_systems_colour_correction_flips_on_either_arrow_and_saves_alone() {
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn colour_correction_leaves_the_settings_around_it_alone() {
     let (d, mut a, _) = on_carousel();
@@ -311,12 +315,7 @@ fn colour_correction_leaves_the_settings_around_it_alone() {
 fn the_arrows_change_nothing_on_a_row_that_opens() {
     let (d, mut a, _) = on_carousel();
     let before = std::fs::read(d.path().join("Config/slot.state")).expect("read slot.state");
-    for row in [
-        QuickRow::General,
-        QuickRow::System,
-        QuickRow::DateTime,
-        QuickRow::About,
-    ] {
+    for row in [QuickRow::General, QuickRow::DateTime, QuickRow::About] {
         open_at(&mut a, row);
         press(&mut a, Btn::Left);
         press(&mut a, Btn::Right);
@@ -366,14 +365,14 @@ fn select_start_on_about_still_restarts() {
 }
 
 #[test]
-fn tools_sits_between_screen_and_system() {
+fn tools_sits_between_screen_and_about() {
     let at = |row| QuickRow::MAIN.iter().position(|r| *r == row);
     assert_eq!(at(QuickRow::Network), at(QuickRow::Screen).map(|i| i + 1));
-    assert_eq!(at(QuickRow::System), at(QuickRow::Network).map(|i| i + 1));
+    assert_eq!(at(QuickRow::About), at(QuickRow::Network).map(|i| i + 1));
     assert_eq!(QuickRow::Network.label(), "Tools");
-    assert_eq!(QuickRow::General.label(), "Shelf");
+    assert_eq!(QuickRow::General.label(), "General");
     assert_eq!(QuickRow::WIFI, [QuickRow::WifiPower, QuickRow::Networks]);
-    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::Recents));
+    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::Nickname));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
     open_at(&mut a, QuickRow::Network);
@@ -393,6 +392,7 @@ fn tools_holds_the_online_tools() {
             QuickRow::FetchArt,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt,
+            QuickRow::CheckUpdates,
         ]
     );
     assert_eq!(
@@ -403,13 +403,14 @@ fn tools_holds_the_online_tools() {
             "Fetch Missing Art",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "Check for Updates",
         ]
     );
     assert_eq!(QuickRow::WIFI.map(QuickRow::label), ["Wi-Fi", "Network"]);
     assert!(!QuickRow::GENERAL.contains(&QuickRow::FetchArt));
     assert_eq!(QuickRow::FetchArt.parent(), Some(QuickRow::Network));
-    assert_eq!(QuickRow::Wifi.parent(), Some(QuickRow::System));
-    assert_eq!(QuickRow::CheckUpdates.parent(), Some(QuickRow::System));
+    assert_eq!(QuickRow::Wifi.parent(), Some(QuickRow::General));
+    assert_eq!(QuickRow::CheckUpdates.parent(), Some(QuickRow::Network));
     assert_eq!(QuickRow::WifiPower.parent(), Some(QuickRow::Wifi));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
@@ -473,9 +474,9 @@ fn no_wifi_hardware_hides_tools_and_wifi() {
     let hidden = a.hidden_rows();
     assert!(hidden.contains(&QuickRow::Network));
     assert!(hidden.contains(&QuickRow::Wifi));
-    assert!(!QuickRow::MAIN
-        .iter()
-        .any(|r| *r != QuickRow::Network && hidden.contains(r)));
+    assert!(!QuickRow::MAIN.iter().any(|r| *r != QuickRow::Network
+        && (cfg!(feature = "nds") || *r != QuickRow::Screen)
+        && hidden.contains(r)));
 }
 
 #[test]
@@ -814,7 +815,7 @@ fn the_legend_says_change_on_a_value_row_and_open_on_a_row_that_opens() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    for row in QuickRow::General.shown(&a.hidden_rows()) {
         assert_eq!(a.quick_menu(), Some(row));
         let out = frame(&a);
         assert!(drawn(&out, 400), "no B BACK on {row:?}");
@@ -829,7 +830,8 @@ fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    let main = QuickRow::General.shown(&a.hidden_rows());
+    for &row in &main {
         let out = frame(&a);
         let pointers: Vec<_> = out
             .iter()
@@ -847,7 +849,7 @@ fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
             ly + lh / 2.0,
             "{row:?}: the pointer is off the row"
         );
-        for other in QuickRow::MAIN.into_iter().filter(|r| *r != row) {
+        for other in main.iter().copied().filter(|r| *r != row) {
             assert!(drawn(&out, label(other, false)), "{other:?} is not grey");
             assert!(!drawn(&out, label(other, true)), "{other:?} is lit");
         }
@@ -913,6 +915,7 @@ fn the_clock_offers_b_back_and_never_a_set() {
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn brightness_steps_from_zero_to_fifteen_through_the_dim_steps() {
     let (d, mut a, _) = on_carousel_with(SlotState {
@@ -1315,6 +1318,7 @@ fn android_about_has_no_restart() {
     assert!(!a.restart_chord());
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
     let (_d, mut a, _) = on_carousel();
@@ -1355,6 +1359,7 @@ fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
     assert_eq!(a.quick_menu(), None);
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn the_game_boy_page_steps_the_palette_from_auto() {
     let (d, mut a, _) = on_carousel();

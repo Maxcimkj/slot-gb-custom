@@ -17,17 +17,15 @@ fn android_hides_the_rows_it_cannot_serve() {
 }
 
 #[test]
-fn android_lifts_about_out_of_an_empty_system_page() {
+fn android_shows_general_controls_and_about() {
+    use slot_ui::QuickRow;
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = App::boot(d.path());
     a.set_on_android(true);
-    let hidden = a.hidden_rows();
-    assert!(
-        hidden.contains(&slot_ui::QuickRow::System),
-        "an empty System page shows"
+    assert_eq!(
+        QuickRow::General.shown(&a.hidden_rows()),
+        [QuickRow::General, QuickRow::Controls, QuickRow::About]
     );
-    assert!(!hidden.contains(&slot_ui::QuickRow::About), "About is gone");
-    assert_eq!(slot_ui::QuickRow::About.page(), &slot_ui::QuickRow::MAIN);
 }
 
 #[test]
