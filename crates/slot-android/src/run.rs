@@ -147,6 +147,22 @@ fn system_zone() -> Option<slot_store::Zone> {
     Some(slot_store::Zone::for_offset(tm.tm_gmtoff / 60, utc))
 }
 
+fn install_web(app: &AndroidApp, root: &Path) {
+    let assets = app.asset_manager();
+    let read = |name: &str| {
+        let name = std::ffi::CString::new(name).ok()?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut assets.open(&name)?, &mut bytes).ok()?;
+        Some(bytes)
+    };
+    let Some(list) = read("web.list") else {
+        return;
+    };
+    if slot::web_install::install_web(root, &list, read) {
+        eprintln!("slot: web page installed");
+    }
+}
+
 fn window_ptr(app: &AndroidApp) -> Option<std::ptr::NonNull<std::ffi::c_void>> {
     app.native_window().map(|w| w.ptr().cast())
 }
@@ -207,6 +223,7 @@ fn android_main(app: AndroidApp) {
     slot::root::ensure(&root);
     log_to(&root);
     eprintln!("slot: android root {}", root.display());
+    install_web(&app, &root);
     let mut platform = AndroidPlatform::new(root.clone(), PathBuf::from(SYSFS));
     if let Some(reader) = access::battery_reader(&app) {
         platform = platform.with_battery(reader);

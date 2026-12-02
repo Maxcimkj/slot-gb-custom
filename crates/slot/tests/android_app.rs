@@ -17,14 +17,24 @@ fn android_hides_the_rows_it_cannot_serve() {
 }
 
 #[test]
-fn android_shows_general_controls_and_about() {
+fn android_shows_general_controls_tools_and_about() {
     use slot_ui::QuickRow;
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = App::boot(d.path());
     a.set_on_android(true);
+    let hidden = a.hidden_rows();
     assert_eq!(
-        QuickRow::General.shown(&a.hidden_rows()),
-        [QuickRow::General, QuickRow::Controls, QuickRow::About]
+        QuickRow::General.shown(&hidden),
+        [
+            QuickRow::General,
+            QuickRow::Controls,
+            QuickRow::Network,
+            QuickRow::About
+        ]
+    );
+    assert_eq!(
+        QuickRow::Server.shown(&hidden),
+        [QuickRow::Server, QuickRow::FetchArt]
     );
 }
 

@@ -78,4 +78,5 @@ pub mod unwrap_scene;
 pub mod update;
 pub mod video_mode;
 pub mod wallpaper;
+pub mod web_install;
 pub mod wifi;

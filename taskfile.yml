@@ -535,7 +535,7 @@ tasks:
 
   apk:
     desc: Package slot for Android as a debug-signed APK at target-android/slot-debug.apk
-    deps: [ build:android, core:android ]
+    deps: [ build:android, core:android, web ]
     vars:
       OUT: target-android/apk
     cmds:
@@ -552,7 +552,10 @@ tasks:
           "$out/res.zip"
         cp target-android/aarch64-linux-android/release/libslot_android.so "$out/stage/lib/arm64-v8a/"
         for so in {{.ANDROID_LIBS}}/*.so; do cp "$so" "$out/stage/lib/arm64-v8a/lib$(basename "$so")"; done
-        (cd "$out/stage" && zip -qr ../base.apk lib)
+        mkdir -p "$out/stage/assets/web"
+        cp -R web/dist/. "$out/stage/assets/web/"
+        (cd web/dist && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-16)" "$f"; done) > "$out/stage/assets/web.list"
+        (cd "$out/stage" && zip -qr ../base.apk lib assets)
         "$bt/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
         "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
           --out target-android/slot-debug.apk "$out/aligned.apk"

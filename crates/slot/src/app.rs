@@ -69,12 +69,11 @@ fn hide_empty_pages(mut hidden: Vec<QuickRow>) -> Vec<QuickRow> {
     }
 }
 
-pub const ANDROID_HIDDEN: [QuickRow; 7] = [
+pub const ANDROID_HIDDEN: [QuickRow; 6] = [
     QuickRow::Wifi,
     QuickRow::DateTime,
     QuickRow::Nickname,
     QuickRow::CheckUpdates,
-    QuickRow::Network,
     QuickRow::Brightness,
     QuickRow::PlayBrightness,
 ];
