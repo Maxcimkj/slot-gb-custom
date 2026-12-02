@@ -169,6 +169,7 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
             cart: Some("Emerald".into()),
             cart_platform: None,
             brightness: 3,
+            blue_light: 1,
             dim: 0,
             volume: 40,
             volume_hp: 40,
@@ -546,4 +547,19 @@ fn a_written_state_still_carries_the_key_v1_16_requires() {
     write_slot_state(d.path(), &SlotState::default()).unwrap();
     let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
     assert!(text.lines().any(|l| l == "blue_light=0"), "{text}");
+}
+
+#[test]
+fn the_blue_light_level_survives_a_write_and_a_read() {
+    let d = tmp_root();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            blue_light: 7,
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(read_slot_state(d.path()).blue_light, 7);
 }

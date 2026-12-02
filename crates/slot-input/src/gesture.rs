@@ -36,6 +36,8 @@ pub enum Action {
     FfToggle,
     BrightnessUp,
     BrightnessDown,
+    BlueLightUp,
+    BlueLightDown,
     SunlightUp,
     SunlightDown,
     Reset,
@@ -175,7 +177,10 @@ pub struct Gestures {
 }
 
 pub fn anywhere(action: Action) -> bool {
-    matches!(action, Action::BrightnessUp | Action::BrightnessDown)
+    matches!(
+        action,
+        Action::BrightnessUp | Action::BrightnessDown | Action::BlueLightUp | Action::BlueLightDown
+    )
 }
 
 fn leads(b: Btn) -> bool {

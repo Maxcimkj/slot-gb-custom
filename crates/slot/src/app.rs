@@ -9,8 +9,8 @@ use slot_retro::LinkChannel;
 use slot_store::{
     format_stamp, parse_stamp, read_slot_state, scan, write_slot_state, BezelPick, Cart,
     Collection, Core, GbColors, Platform, Recent, Scale, Shader, ShelfMode, ShotDir, ShotEntry,
-    SlotState, StateEntry, StateRing, Stretch, WallpaperPick, WallpaperTint, BRIGHTNESS_MAX,
-    DIM_MAX, RING_MAX, SUNLIGHT_MAX, VOLUME_MAX,
+    SlotState, StateEntry, StateRing, Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX,
+    BRIGHTNESS_MAX, DIM_MAX, RING_MAX, SUNLIGHT_MAX, VOLUME_MAX,
 };
 use slot_ui::{
     board_from_shaped, draw_empty_slot, draw_footer, draw_ground, draw_sticker, ease, footer_ink,
@@ -2939,6 +2939,8 @@ impl App {
             | QuickRow::ScScreenshot
             | QuickRow::ScBrightUp
             | QuickRow::ScBrightDown
+            | QuickRow::ScBlueDown
+            | QuickRow::ScBlueUp
             | QuickRow::ScColour
             | QuickRow::ScPaletteBack
             | QuickRow::ScPaletteNext
@@ -6065,6 +6067,8 @@ impl App {
             | QuickRow::ScScreenshot
             | QuickRow::ScBrightUp
             | QuickRow::ScBrightDown
+            | QuickRow::ScBlueDown
+            | QuickRow::ScBlueUp
             | QuickRow::ScColour
             | QuickRow::ScPaletteBack
             | QuickRow::ScPaletteNext
@@ -6224,6 +6228,8 @@ impl App {
             | QuickRow::ScScreenshot
             | QuickRow::ScBrightUp
             | QuickRow::ScBrightDown
+            | QuickRow::ScBlueDown
+            | QuickRow::ScBlueUp
             | QuickRow::ScColour
             | QuickRow::ScPaletteBack
             | QuickRow::ScPaletteNext
@@ -6320,7 +6326,10 @@ impl App {
                 .show(HudKind::Brightness, self.brightness_level(), muted, now);
             return true;
         }
+        let blue = self.state.blue_light;
         let (kind, value) = match action {
+            Action::BlueLightUp => (HudKind::BlueLight, up(blue, 1, BLUE_LIGHT_MAX)),
+            Action::BlueLightDown => (HudKind::BlueLight, blue.saturating_sub(1)),
             Action::VolumeUp => (HudKind::Volume, up(self.level(), VOLUME_STEP, VOLUME_MAX)),
             Action::VolumeDown => (HudKind::Volume, self.level().saturating_sub(VOLUME_STEP)),
             _ => return false,
@@ -6363,6 +6372,7 @@ impl App {
     fn set_level(&mut self, kind: HudKind, value: u8) -> bool {
         let level = match kind {
             HudKind::Brightness => &mut self.state.brightness,
+            HudKind::BlueLight => &mut self.state.blue_light,
             HudKind::Volume if self.headphones => &mut self.state.volume_hp,
             HudKind::Volume => &mut self.state.volume,
             HudKind::Rewind | HudKind::Sunlight => return false,
@@ -6432,6 +6442,10 @@ impl App {
 
     pub fn brightness(&self) -> u8 {
         self.state.brightness
+    }
+
+    pub fn blue_light(&self) -> u8 {
+        self.state.blue_light
     }
 
     pub fn dim(&self) -> u8 {

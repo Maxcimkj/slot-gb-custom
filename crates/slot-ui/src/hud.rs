@@ -1,5 +1,5 @@
 use slot_gfx::{Canvas, Draw, TexId};
-use slot_store::{BRIGHTNESS_MAX, DIM_MAX, SUNLIGHT_MAX, VOLUME_MAX};
+use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, SUNLIGHT_MAX, VOLUME_MAX};
 
 use crate::icon::icon_box;
 use crate::toast::{toast_band, toast_lines, toast_rect, toast_rect_lines};
@@ -53,6 +53,7 @@ pub(crate) const FILL: [f32; 4] = [
 pub enum HudKind {
     #[default]
     Brightness,
+    BlueLight,
     Volume,
     Rewind,
     Sunlight,
@@ -62,6 +63,7 @@ impl HudKind {
     pub fn icon(self, value: u8, muted: bool, headphones: bool) -> Icon {
         match self {
             HudKind::Brightness => Icon::Brightness,
+            HudKind::BlueLight => Icon::BlueLight,
             HudKind::Volume if headphones && muted => Icon::HeadphonesMuted,
             HudKind::Volume if headphones => Icon::Headphones,
             HudKind::Volume if muted => Icon::VolumeMuted,
@@ -75,6 +77,7 @@ impl HudKind {
     fn max(self) -> u8 {
         match self {
             HudKind::Brightness => BRIGHTNESS_MAX + DIM_MAX,
+            HudKind::BlueLight => BLUE_LIGHT_MAX,
             HudKind::Volume => VOLUME_MAX,
             HudKind::Rewind => 100,
             HudKind::Sunlight => SUNLIGHT_MAX,

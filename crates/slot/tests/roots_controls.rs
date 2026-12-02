@@ -40,6 +40,7 @@ fn a_binding_for_a_deleted_shortcut_is_ignored() {
     std::fs::write(&path, text).unwrap();
     let read = read_shortcuts(d.path());
     assert_eq!(read.get(Shortcut::Screenshot), Binding::plain(Device::X));
+    assert_eq!(read.get(Shortcut::BlueLightUp), Binding::plain(Device::B));
 }
 
 #[test]
@@ -58,9 +59,6 @@ fn the_controls_page_is_game_buttons_then_shortcuts() {
 fn no_shortcut_steps_a_removed_setting() {
     for s in Shortcut::ALL {
         let name = format!("{s:?}");
-        assert!(
-            !name.contains("Shader") && !name.contains("BlueLight"),
-            "{name}"
-        );
+        assert!(!name.contains("Shader"), "{name}");
     }
 }

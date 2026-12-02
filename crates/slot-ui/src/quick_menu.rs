@@ -60,6 +60,8 @@ pub enum QuickRow {
     ScLoad,
     ScScreenshot,
     ScBrightUp,
+    ScBlueDown,
+    ScBlueUp,
     ScBrightDown,
     ScColour,
     ScPaletteBack,
@@ -105,7 +107,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 91 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 93 + cfg!(feature = "nds") as usize] = [
         QuickRow::Screen,
         QuickRow::DateTime,
         QuickRow::About,
@@ -157,6 +159,8 @@ impl QuickRow {
         QuickRow::ScLoad,
         QuickRow::ScScreenshot,
         QuickRow::ScBrightUp,
+        QuickRow::ScBlueDown,
+        QuickRow::ScBlueUp,
         QuickRow::ScBrightDown,
         QuickRow::ScColour,
         QuickRow::ScPaletteBack,
@@ -291,7 +295,7 @@ impl QuickRow {
         QuickRow::GameTurboB,
     ];
 
-    pub const SHORTCUTS: [QuickRow; 15] = [
+    pub const SHORTCUTS: [QuickRow; 17] = [
         QuickRow::ScSave,
         QuickRow::ScLoad,
         QuickRow::ScReset,
@@ -302,6 +306,8 @@ impl QuickRow {
         QuickRow::ScGuide,
         QuickRow::ScBrightDown,
         QuickRow::ScBrightUp,
+        QuickRow::ScBlueDown,
+        QuickRow::ScBlueUp,
         QuickRow::ScColour,
         QuickRow::ScPaletteBack,
         QuickRow::ScPaletteNext,
@@ -551,6 +557,8 @@ impl QuickRow {
             | QuickRow::ScScreenshot
             | QuickRow::ScBrightUp
             | QuickRow::ScBrightDown
+            | QuickRow::ScBlueDown
+            | QuickRow::ScBlueUp
             | QuickRow::ScColour
             | QuickRow::ScPaletteBack
             | QuickRow::ScPaletteNext
@@ -646,6 +654,8 @@ impl QuickRow {
             QuickRow::ScLoad => Shortcut::LoadState,
             QuickRow::ScScreenshot => Shortcut::Screenshot,
             QuickRow::ScBrightUp => Shortcut::BrightnessUp,
+            QuickRow::ScBlueDown => Shortcut::BlueLightDown,
+            QuickRow::ScBlueUp => Shortcut::BlueLightUp,
             QuickRow::ScBrightDown => Shortcut::BrightnessDown,
             QuickRow::ScColour => Shortcut::ColorCorrection,
             QuickRow::ScPaletteBack => Shortcut::PaletteBack,

@@ -18,6 +18,8 @@ fn today() -> Vec<(Chord, slot_input::Action)> {
         (select(L1), LoadState),
         (select(Btn::Up), BrightnessUp),
         (select(Btn::Down), BrightnessDown),
+        (select(Btn::Left), BlueLightDown),
+        (select(Btn::Right), BlueLightUp),
         (select(Y), ColourCorrectionToggle),
         (select(L2), PalettePrev),
         (select(R2), PaletteNext),
@@ -36,7 +38,12 @@ fn gestures() -> Gestures {
 fn menu_display() -> Gestures {
     let mut g = gestures();
     let mut shortcuts = today();
-    for (button, action) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
+    for (button, action) in [
+        (Btn::Up, BrightnessUp),
+        (Btn::Down, BrightnessDown),
+        (Btn::Left, BlueLightDown),
+        (Btn::Right, BlueLightUp),
+    ] {
         shortcuts.retain(|(_, a)| *a != action);
         shortcuts.push((
             Chord {
@@ -116,7 +123,12 @@ fn a_held_select_keeps_chording_long_past_the_window() {
 
 #[test]
 fn select_chords_map_to_all_four_axes() {
-    for (btn, want) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
+    for (btn, want) in [
+        (Btn::Up, BrightnessUp),
+        (Btn::Down, BrightnessDown),
+        (Right, BlueLightUp),
+        (Left, BlueLightDown),
+    ] {
         let mut g = gestures();
         g.feed(RawEvent::Down(Select), 0);
         assert_eq!(g.feed(RawEvent::Down(btn), 10), vec![want]);
@@ -686,7 +698,12 @@ fn menu_and_a_button_with_no_shortcut_is_a_menu_chord() {
 
 #[test]
 fn menu_and_dpad_change_the_display_when_configured() {
-    for (direction, want) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
+    for (direction, want) in [
+        (Btn::Up, BrightnessUp),
+        (Btn::Down, BrightnessDown),
+        (Btn::Left, BlueLightDown),
+        (Btn::Right, BlueLightUp),
+    ] {
         let mut g = menu_display();
         assert!(g.feed(Down(Menu), 0).is_empty());
         assert_eq!(g.feed(Down(direction), 100), vec![want], "{direction:?}");
@@ -701,8 +718,8 @@ fn menu_dpad_display_chord_consumes_repeated_directions_and_cancels_eject() {
     g.feed(Down(Menu), 0);
     assert_eq!(g.feed(Down(Btn::Up), 100), vec![BrightnessUp]);
     assert!(g.feed(Up(Btn::Up), 150).is_empty());
-    assert_eq!(g.feed(Down(Btn::Down), 200), vec![BrightnessDown]);
-    assert!(g.feed(Up(Btn::Down), 250).is_empty());
+    assert_eq!(g.feed(Down(Btn::Right), 200), vec![BlueLightUp]);
+    assert!(g.feed(Up(Btn::Right), 250).is_empty());
     assert!(
         g.tick(MENU_HOLD_MS + 500).is_empty(),
         "the display chord ejected"

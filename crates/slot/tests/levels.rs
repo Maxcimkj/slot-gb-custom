@@ -152,3 +152,29 @@ fn levels_work_on_the_shelf_not_only_in_game() {
     a.flush_state();
     assert_ne!(read_slot_state(d.path()).brightness, before);
 }
+
+#[test]
+fn the_blue_light_shortcut_warms_the_screen_and_is_saved() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply(Action::BlueLightUp);
+    a.apply(Action::BlueLightUp);
+    assert_eq!(a.blue_light(), 2);
+    assert_eq!(a.hud_icon(), Icon::BlueLight);
+    a.apply(Action::BlueLightDown);
+    a.flush_state();
+    assert_eq!(read_slot_state(d.path()).blue_light, 1);
+    assert_eq!(slot::app::App::boot(d.path()).blue_light(), 1);
+}
+
+#[test]
+fn blue_light_stops_at_its_ends() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply(Action::BlueLightDown);
+    assert_eq!(a.blue_light(), 0);
+    for _ in 0..20 {
+        a.apply(Action::BlueLightUp);
+    }
+    assert_eq!(a.blue_light(), slot_store::BLUE_LIGHT_MAX);
+}

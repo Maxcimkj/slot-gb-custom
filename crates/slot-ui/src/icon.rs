@@ -30,11 +30,12 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 17] = [
+    pub const ALL: [Icon; 18] = [
         Icon::Volume,
         Icon::VolumeZero,
         Icon::VolumeMuted,
         Icon::Brightness,
+        Icon::BlueLight,
         Icon::FastForward,
         Icon::FastForwardLatched,
         Icon::Rewind,

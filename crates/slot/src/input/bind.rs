@@ -47,6 +47,8 @@ pub(super) fn shortcut_action(s: Shortcut) -> Action {
         Shortcut::Screenshot => Action::Screenshot,
         Shortcut::BrightnessUp => Action::BrightnessUp,
         Shortcut::BrightnessDown => Action::BrightnessDown,
+        Shortcut::BlueLightDown => Action::BlueLightDown,
+        Shortcut::BlueLightUp => Action::BlueLightUp,
         Shortcut::ColorCorrection => Action::ColourCorrectionToggle,
         Shortcut::PaletteBack => Action::PalettePrev,
         Shortcut::PaletteNext => Action::PaletteNext,

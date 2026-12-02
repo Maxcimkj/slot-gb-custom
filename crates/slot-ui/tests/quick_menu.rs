@@ -541,3 +541,22 @@ fn every_row_sits_in_all_at_its_own_index() {
         );
     }
 }
+
+#[test]
+fn the_blue_light_shortcuts_sit_under_brightness() {
+    let at = |row| QuickRow::SHORTCUTS.iter().position(|r| *r == row);
+    assert_eq!(
+        at(QuickRow::ScBlueDown),
+        at(QuickRow::ScBrightUp).map(|i| i + 1)
+    );
+    assert_eq!(
+        at(QuickRow::ScBlueUp),
+        at(QuickRow::ScBlueDown).map(|i| i + 1)
+    );
+    assert_eq!(QuickRow::ScBlueDown.label(), "Blue Light Down");
+    assert_eq!(QuickRow::ScBlueUp.label(), "Blue Light Up");
+    assert_eq!(
+        QuickRow::ScBlueUp.shortcut(),
+        Some(slot_store::Shortcut::BlueLightUp)
+    );
+}

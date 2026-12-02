@@ -315,6 +315,8 @@ pub enum Shortcut {
     Screenshot,
     BrightnessUp,
     BrightnessDown,
+    BlueLightDown,
+    BlueLightUp,
     ColorCorrection,
     PaletteBack,
     PaletteNext,
@@ -328,12 +330,14 @@ pub enum Shortcut {
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 15] = [
+    pub const ALL: [Shortcut; 17] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
         Shortcut::BrightnessUp,
         Shortcut::BrightnessDown,
+        Shortcut::BlueLightDown,
+        Shortcut::BlueLightUp,
         Shortcut::ColorCorrection,
         Shortcut::PaletteBack,
         Shortcut::PaletteNext,
@@ -353,6 +357,8 @@ impl Shortcut {
             Shortcut::Screenshot => "Screenshot",
             Shortcut::BrightnessUp => "Brightness Up",
             Shortcut::BrightnessDown => "Brightness Down",
+            Shortcut::BlueLightDown => "Blue Light Down",
+            Shortcut::BlueLightUp => "Blue Light Up",
             Shortcut::ColorCorrection => "Color Correction",
             Shortcut::PaletteBack => "Palette Back",
             Shortcut::PaletteNext => "Palette Next",
@@ -373,6 +379,8 @@ impl Shortcut {
             Shortcut::Screenshot => "screenshot",
             Shortcut::BrightnessUp => "brightness_up",
             Shortcut::BrightnessDown => "brightness_down",
+            Shortcut::BlueLightDown => "blue_light_down",
+            Shortcut::BlueLightUp => "blue_light_up",
             Shortcut::ColorCorrection => "color_correction",
             Shortcut::PaletteBack => "palette_back",
             Shortcut::PaletteNext => "palette_next",
@@ -394,6 +402,8 @@ impl Shortcut {
             Shortcut::Screenshot => select(Device::X),
             Shortcut::BrightnessUp => select(Device::Up),
             Shortcut::BrightnessDown => select(Device::Down),
+            Shortcut::BlueLightDown => select(Device::Left),
+            Shortcut::BlueLightUp => select(Device::Right),
             Shortcut::ColorCorrection => select(Device::Y),
             Shortcut::PaletteBack => select(Device::L2),
             Shortcut::PaletteNext => select(Device::R2),
@@ -456,7 +466,7 @@ impl Controls {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 15],
+    keys: [Option<Binding>; 17],
 }
 
 impl Default for ShortcutKeys {

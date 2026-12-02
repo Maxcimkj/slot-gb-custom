@@ -290,6 +290,7 @@ pub struct SlotState {
     pub cart: Option<String>,
     pub cart_platform: Option<Platform>,
     pub brightness: u8,
+    pub blue_light: u8,
     pub dim: u8,
     pub volume: u8,
     pub volume_hp: u8,
@@ -450,6 +451,7 @@ impl Default for SlotState {
             cart: None,
             cart_platform: None,
             brightness: 5,
+            blue_light: 0,
             dim: 0,
             volume: 60,
             volume_hp: 60,
@@ -544,10 +546,11 @@ fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
 
 pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     let mut text = format!(
-        "cart={}\ncart_platform={}\nbrightness={}\nblue_light=0\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nzone={}\nclock_24h={}\nnetwork_time={}\ncolour_correction_gba={}\ncolour_correction_gb={}\nshader_gba={}\nshader_gb={}\ngb_palettes={}\ngb_palette={}\nappearance={}\nwallpaper={}\n",
+        "cart={}\ncart_platform={}\nbrightness={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nzone={}\nclock_24h={}\nnetwork_time={}\ncolour_correction_gba={}\ncolour_correction_gb={}\nshader_gba={}\nshader_gb={}\ngb_palettes={}\ngb_palette={}\nappearance={}\nwallpaper={}\n",
         s.cart.as_deref().unwrap_or(""),
         s.cart_platform.map_or(String::new(), platform_key),
         s.brightness,
+        s.blue_light,
         s.volume,
         s.volume_hp,
         s.muted as u8,
@@ -610,6 +613,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut cart = None;
     let mut cart_platform = None;
     let mut brightness = None;
+    let mut blue_light = None;
     let mut dim = None;
     let mut volume = None;
     let mut volume_hp = None;
@@ -652,6 +656,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "cart" => cart = Some(value.to_string()),
             "cart_platform" => cart_platform = platform_value(value),
             "brightness" => brightness = Some(level(value, BRIGHTNESS_MAX)?),
+            "blue_light" => blue_light = Some(level(value, BLUE_LIGHT_MAX)?),
             "dim" => dim = level(value, DIM_MAX),
             "volume" => volume = Some(level(value, VOLUME_MAX)?),
             "volume_hp" => volume_hp = Some(level(value, VOLUME_MAX)?),
@@ -695,6 +700,7 @@ fn parse(text: &str) -> Option<SlotState> {
         cart: (!cart.is_empty()).then_some(cart),
         cart_platform,
         brightness: brightness?,
+        blue_light: blue_light.unwrap_or(0),
         dim: dim.unwrap_or(fallback.dim),
         volume: volume?,
         volume_hp: volume_hp.or(volume)?,
