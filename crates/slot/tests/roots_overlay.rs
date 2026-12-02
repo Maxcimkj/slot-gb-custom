@@ -81,3 +81,20 @@ fn old_subfolders_are_ignored() {
     assert!(a.resolved_overlay(Platform::Gb).is_none());
     assert_eq!(a.resolved_bezel(Platform::Gb), BezelPick::Default);
 }
+
+#[test]
+fn the_card_is_asked_for_the_overlay_at_most_once_a_second() {
+    let (d, a) = playing(Platform::Gba, &[]);
+    assert!(a.resolved_overlay(Platform::Gba).is_none());
+    std::fs::create_dir_all(d.path().join("Overlays")).unwrap();
+    std::fs::write(d.path().join("Overlays/GBA.png"), b"png").unwrap();
+    assert!(
+        a.resolved_overlay(Platform::Gba).is_none(),
+        "the card was asked again within the second"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(1_100));
+    assert!(
+        a.resolved_overlay(Platform::Gba).is_some(),
+        "a new overlay file was never seen"
+    );
+}

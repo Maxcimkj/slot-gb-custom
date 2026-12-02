@@ -245,3 +245,22 @@ fn a_platform_without_a_view_leaves_it_to_slots_own_wifi() {
     let (_d, a) = with_net(None);
     assert!(!a.wifi_up());
 }
+
+#[test]
+fn every_row_that_opens_a_page_on_android_has_rows_behind_it() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = App::boot(d.path());
+    a.set_on_android(true);
+    let hidden = a.hidden_rows();
+    for row in slot_ui::QuickRow::ALL {
+        if hidden.contains(&row) {
+            continue;
+        }
+        if let Some(first) = row.child() {
+            assert!(
+                !first.shown(&hidden).is_empty(),
+                "{row:?} shows on Android and opens an empty page"
+            );
+        }
+    }
+}

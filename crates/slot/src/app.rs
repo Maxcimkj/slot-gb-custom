@@ -52,6 +52,23 @@ use slot_store::{
 
 pub const RECORDING: &str = "Recording";
 
+fn hide_empty_pages(mut hidden: Vec<QuickRow>) -> Vec<QuickRow> {
+    loop {
+        let empty: Vec<QuickRow> = QuickRow::ALL
+            .into_iter()
+            .filter(|r| !hidden.contains(r))
+            .filter(|r| {
+                r.child()
+                    .is_some_and(|c| c.page().iter().all(|p| hidden.contains(p)))
+            })
+            .collect();
+        if empty.is_empty() {
+            return hidden;
+        }
+        hidden.extend(empty);
+    }
+}
+
 pub const ANDROID_HIDDEN: [QuickRow; 8] = [
     QuickRow::System,
     QuickRow::Wifi,
@@ -764,6 +781,7 @@ pub struct App {
     quick_palette_faces: Option<[(TexId, u32, u32); 2]>,
     quick_overlay_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     overlay_cache: std::sync::Mutex<Vec<OverlayScan>>,
+    overlay_files: std::sync::Mutex<Vec<(Platform, std::time::Instant, Option<PathBuf>)>>,
     game_bezel: Option<TexId>,
     in_game_menu: Option<QuickRow>,
     footer: f32,
@@ -1293,6 +1311,7 @@ impl App {
             quick_palette_faces: None,
             quick_overlay_faces: [None; 4],
             overlay_cache: std::sync::Mutex::new(Vec::new()),
+            overlay_files: std::sync::Mutex::new(Vec::new()),
             game_bezel: None,
             in_game_menu: None,
             footer: 0.0,
@@ -3016,13 +3035,30 @@ impl App {
     }
 
     pub fn resolved_bezel(&self, platform: Platform) -> BezelPick {
-        let file = self
-            .root()
-            .and_then(|root| crate::overlay::overlay_file(root, platform));
-        match (platform, file) {
+        match (platform, self.overlay_file(platform)) {
             (Platform::Gb | Platform::Gbc, None) => BezelPick::Default,
             _ => BezelPick::None,
         }
+    }
+
+    fn overlay_file(&self, platform: Platform) -> Option<PathBuf> {
+        let root = self.root()?;
+        let now = std::time::Instant::now();
+        let mut files = self
+            .overlay_files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let hardware = platform.hardware();
+        if let Some((_, _, file)) = files
+            .iter()
+            .find(|(p, at, _)| *p == hardware && now.duration_since(*at) < OVERLAY_RESCAN)
+        {
+            return file.clone();
+        }
+        let file = crate::overlay::overlay_file(root, platform);
+        files.retain(|(p, _, _)| *p != hardware);
+        files.push((hardware, now, file.clone()));
+        file
     }
 
     pub fn overlay_frame(&self) -> (u32, u32) {
@@ -3071,7 +3107,7 @@ impl App {
 
     pub fn resolved_overlay(&self, platform: Platform) -> Option<slot_store::OverlayEntry> {
         if !crate::overlay::two_screens(platform) {
-            let file = crate::overlay::overlay_file(self.root()?, platform)?;
+            let file = self.overlay_file(platform)?;
             let name = file.file_name()?.to_str()?.to_owned();
             return Some(slot_store::OverlayEntry {
                 name: platform.hardware().dir_name().to_owned(),
@@ -3372,7 +3408,7 @@ impl App {
             }
             hidden
         };
-        hidden
+        hide_empty_pages(hidden)
     }
 
     fn hidden_rows_any_panel(&self) -> Vec<QuickRow> {

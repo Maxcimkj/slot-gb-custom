@@ -157,10 +157,6 @@ fn android_main(app: AndroidApp) {
     if !wait_for_access(&app) {
         return;
     }
-    let root: PathBuf = slot::root::android_root(Path::new(STORAGE));
-    slot::root::ensure(&root);
-    log_to(&root);
-    eprintln!("slot: android root {}", root.display());
     if let Some(dir) = access::native_lib_dir(&app) {
         eprintln!("slot: cores from {}", dir.display());
         slot::core::set_core_dir(dir);
@@ -207,6 +203,10 @@ fn android_main(app: AndroidApp) {
             }
         }
     }
+    let root: PathBuf = slot::root::android_root(Path::new(STORAGE));
+    slot::root::ensure(&root);
+    log_to(&root);
+    eprintln!("slot: android root {}", root.display());
     let mut platform = AndroidPlatform::new(root.clone(), PathBuf::from(SYSFS));
     if let Some(reader) = access::battery_reader(&app) {
         platform = platform.with_battery(reader);

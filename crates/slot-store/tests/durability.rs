@@ -538,3 +538,12 @@ fn a_line_the_reader_does_not_know_is_skipped() {
         (3, 40, true, true, -300)
     );
 }
+
+#[test]
+fn a_written_state_still_carries_the_key_v1_16_requires() {
+    let d = tmp_root();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    write_slot_state(d.path(), &SlotState::default()).unwrap();
+    let text = std::fs::read_to_string(d.path().join("Config/slot.state")).unwrap();
+    assert!(text.lines().any(|l| l == "blue_light=0"), "{text}");
+}
