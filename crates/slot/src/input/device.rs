@@ -17,7 +17,6 @@ const PSY: &str = "/sys/class/power_supply";
 const LID_POLL_MS: Millis = 150;
 
 pub struct DeviceInput {
-    held: Vec<Btn>,
     pending: Arc<Mutex<Vec<RawEvent>>>,
     stick: Arc<AtomicBool>,
     hall: Option<PathBuf>,
@@ -47,13 +46,7 @@ impl DeviceInput {
     fn open_traced(keymap: Keymap, dev: &Path, sys: &Path, trace: Option<Arc<Trace>>) -> Self {
         let pending: Arc<Mutex<Vec<RawEvent>>> = Arc::new(Mutex::new(Vec::new()));
         let stick = Arc::new(AtomicBool::new(false));
-        let mut held = Vec::new();
         for node in keymap.pick_devices(dev, sys) {
-            for b in keymap.held_keys(&node) {
-                if !held.contains(&b) {
-                    held.push(b);
-                }
-            }
             eprintln!(
                 "slot: input {} ({})",
                 node.display(),
@@ -72,7 +65,6 @@ impl DeviceInput {
             }
         }
         DeviceInput {
-            held,
             pending,
             stick,
             hall: find_hall(Path::new(PSY)),
@@ -82,10 +74,6 @@ impl DeviceInput {
                 .then(|| super::touch::open(dev, sys))
                 .flatten(),
         }
-    }
-
-    pub fn held_at_open(&self) -> &[Btn] {
-        &self.held
     }
 
     pub fn touch(&self) -> Option<(u8, u8)> {

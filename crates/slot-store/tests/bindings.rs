@@ -56,10 +56,6 @@ fn the_shortcuts_start_where_they_are_today() {
         c.get(Shortcut::LoadState),
         with(Modifier::Select, Device::L1)
     );
-    assert_eq!(
-        c.get(Shortcut::BlueLightDown),
-        with(Modifier::Select, Device::Left)
-    );
     assert_eq!(c.get(Shortcut::FastForward), plain(Device::R2));
     assert_eq!(c.get(Shortcut::Rewind), plain(Device::L2));
 }

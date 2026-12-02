@@ -146,6 +146,7 @@ fn a_held_right_on_the_shelf_still_steps_once_per_repeat() {
 #[test]
 fn a_direction_held_through_play_does_not_scroll_a_menu_opened_over_it() {
     let d = tmp_root_with_carts(&["Emerald"]);
+    common::shot_on_card(d.path(), "Emerald");
     let mut a = app_playing_in(d.path(), "Emerald");
     a.tick_ms(T - 1_000);
     a.apply_at(Action::GbaDown(Btn::Down), T);

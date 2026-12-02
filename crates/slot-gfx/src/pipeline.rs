@@ -162,10 +162,6 @@ impl GamePass {
         self.fbo_scale = [x, y];
     }
 
-    pub fn set_origin(&mut self, x: f32, y: f32) {
-        self.origin = [x, y];
-    }
-
     pub fn set_effect(&mut self, effect: ScreenEffect) {
         self.effect = effect;
     }

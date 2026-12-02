@@ -18,13 +18,9 @@ fn today() -> Vec<(Chord, slot_input::Action)> {
         (select(L1), LoadState),
         (select(Btn::Up), BrightnessUp),
         (select(Btn::Down), BrightnessDown),
-        (select(Btn::Left), BlueLightDown),
-        (select(Btn::Right), BlueLightUp),
         (select(Y), ColourCorrectionToggle),
         (select(L2), PalettePrev),
         (select(R2), PaletteNext),
-        (select(A), ShaderNext),
-        (select(B), ShaderPrev),
         (plain(R2), FfStart),
         (plain(L2), RewindStart),
     ]
@@ -40,12 +36,7 @@ fn gestures() -> Gestures {
 fn menu_display() -> Gestures {
     let mut g = gestures();
     let mut shortcuts = today();
-    for (button, action) in [
-        (Btn::Up, BrightnessUp),
-        (Btn::Down, BrightnessDown),
-        (Btn::Left, BlueLightDown),
-        (Btn::Right, BlueLightUp),
-    ] {
+    for (button, action) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
         shortcuts.retain(|(_, a)| *a != action);
         shortcuts.push((
             Chord {
@@ -125,12 +116,7 @@ fn a_held_select_keeps_chording_long_past_the_window() {
 
 #[test]
 fn select_chords_map_to_all_four_axes() {
-    for (btn, want) in [
-        (Btn::Up, BrightnessUp),
-        (Btn::Down, BrightnessDown),
-        (Right, BlueLightUp),
-        (Left, BlueLightDown),
-    ] {
+    for (btn, want) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
         let mut g = gestures();
         g.feed(RawEvent::Down(Select), 0);
         assert_eq!(g.feed(RawEvent::Down(btn), 10), vec![want]);
@@ -634,17 +620,6 @@ fn l2_and_r2_on_their_own_still_rewind_and_fast_forward() {
 }
 
 #[test]
-fn select_and_a_or_b_steps_the_shader_and_costs_the_game_nothing() {
-    let mut g = gestures();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Down(A), 10), vec![ShaderNext]);
-    assert!(g.feed(Up(A), 40).is_empty());
-    assert_eq!(g.feed(Down(B), 60), vec![ShaderPrev]);
-    assert!(g.feed(Up(B), 90).is_empty());
-    assert!(g.feed(Up(Select), 200).is_empty());
-}
-
-#[test]
 fn a_and_b_on_their_own_are_untouched_by_the_shader_chord() {
     let mut g = gestures();
     assert_eq!(g.feed(Down(A), 0), vec![GbaDown(A)]);
@@ -711,12 +686,7 @@ fn menu_and_a_button_with_no_shortcut_is_a_menu_chord() {
 
 #[test]
 fn menu_and_dpad_change_the_display_when_configured() {
-    for (direction, want) in [
-        (Btn::Up, BrightnessUp),
-        (Btn::Down, BrightnessDown),
-        (Btn::Left, BlueLightDown),
-        (Btn::Right, BlueLightUp),
-    ] {
+    for (direction, want) in [(Btn::Up, BrightnessUp), (Btn::Down, BrightnessDown)] {
         let mut g = menu_display();
         assert!(g.feed(Down(Menu), 0).is_empty());
         assert_eq!(g.feed(Down(direction), 100), vec![want], "{direction:?}");
@@ -731,8 +701,8 @@ fn menu_dpad_display_chord_consumes_repeated_directions_and_cancels_eject() {
     g.feed(Down(Menu), 0);
     assert_eq!(g.feed(Down(Btn::Up), 100), vec![BrightnessUp]);
     assert!(g.feed(Up(Btn::Up), 150).is_empty());
-    assert_eq!(g.feed(Down(Btn::Right), 200), vec![BlueLightUp]);
-    assert!(g.feed(Up(Btn::Right), 250).is_empty());
+    assert_eq!(g.feed(Down(Btn::Down), 200), vec![BrightnessDown]);
+    assert!(g.feed(Up(Btn::Down), 250).is_empty());
     assert!(
         g.tick(MENU_HOLD_MS + 500).is_empty(),
         "the display chord ejected"

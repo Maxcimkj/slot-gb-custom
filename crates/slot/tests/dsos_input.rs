@@ -205,18 +205,8 @@ fn the_d_pad_held_through_a_stick_flick_stays_held_on_the_ds_plus() {
 fn the_ds_plus_always_has_a_stick() {
     assert!(Keymap::DsOs.has_stick(""));
     assert!(Keymap::DsOs.has_stick("rgdsplus"));
-    assert!(Keymap::BaseOs.has_stick("rg35xxh"));
+    assert!(Keymap::BaseOs.has_stick("rg34xxsp"));
     assert!(!Keymap::BaseOs.has_stick("rgsp"));
-}
-
-#[test]
-fn the_unlock_chord_reads_from_the_ds_plus_codes() {
-    let mut bits = vec![0u8; 0x300 / 8 + 1];
-    for code in [0x138u16, 0x139, 0x13a, 0x13b] {
-        bits[(code / 8) as usize] |= 1 << (code % 8);
-    }
-    let held = Keymap::DsOs.held_from_bits(&bits);
-    assert!(slot::kid::unlock_chord(&held), "{held:?}");
 }
 
 #[test]

@@ -51,38 +51,6 @@ fn press(a: &mut App, b: slot_input::Btn) {
 }
 
 #[test]
-fn a_ds_game_hides_fast_forward_and_rewind_and_gameplay_opens_on_turbo() {
-    use slot_input::Btn;
-    use slot_ui::QuickRow;
-    let (_d, mut a) = playing_ds();
-    let hidden = a.in_game_hidden();
-    for row in [
-        QuickRow::FastForward,
-        QuickRow::FastForwardSound,
-        QuickRow::Rewind,
-    ] {
-        assert!(
-            hidden.contains(&row),
-            "{row:?} is still offered in a DS game"
-        );
-    }
-    a.apply(slot_input::Action::QuickMenu);
-    for _ in 0..QuickRow::Settings.position(&a.in_game_hidden()) {
-        press(&mut a, Btn::Down);
-    }
-    assert_eq!(a.in_game_menu(), Some(QuickRow::Settings));
-    press(&mut a, Btn::A);
-    common::reach(
-        &mut a,
-        QuickRow::PlayGameplay,
-        |a| a.in_game_menu(),
-        |a| press(a, Btn::Down),
-    );
-    press(&mut a, Btn::A);
-    assert_eq!(a.in_game_menu(), Some(QuickRow::Rumble));
-}
-
-#[test]
 fn a_ds_game_has_no_screen_shader_and_hides_the_row() {
     let (_d, a) = playing_ds();
     assert_eq!(a.screen_shader(), slot_store::Shader::Off);

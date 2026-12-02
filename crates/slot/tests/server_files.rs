@@ -228,7 +228,7 @@ fn upload_lands_in_folder() {
     assert_eq!(body, "rom bytes");
     for (resource, folder) in [
         ("art", "Labels"),
-        ("overlays", "Bezels"),
+        ("overlays", "Overlays"),
         ("saves", "Saves"),
         ("bios", "BIOS"),
         ("wallpapers", "Wallpapers"),

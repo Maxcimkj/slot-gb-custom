@@ -35,7 +35,6 @@ pub enum Toast {
     CardRepairFailed,
     Forgotten,
     Collection,
-    KidUnlocked,
     TintOff,
     TintLow,
     TintMedium,
@@ -45,7 +44,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 32] = [
+    const FIXED: [Toast; 31] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -73,7 +72,6 @@ impl Toast {
         Toast::CardRepairFailed,
         Toast::Forgotten,
         Toast::Collection,
-        Toast::KidUnlocked,
         Toast::TintOff,
         Toast::TintLow,
         Toast::TintMedium,
@@ -118,7 +116,7 @@ impl Toast {
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) | Toast::KidUnlocked => WARNING_HOLD_MS,
+            Toast::Duplicate(_) => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -171,7 +169,6 @@ impl Toast {
             Toast::CardRepairFailed => "Card repair failed",
             Toast::Forgotten => "Network forgotten",
             Toast::Collection => "Collection",
-            Toast::KidUnlocked => "Kid Mode is off until restart",
             Toast::TintOff => "Wallpaper Tint: Off",
             Toast::TintLow => "Wallpaper Tint: 25%",
             Toast::TintMedium => "Wallpaper Tint: 45%",

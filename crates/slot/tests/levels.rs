@@ -60,16 +60,6 @@ fn volume_moves_five_per_press() {
 }
 
 #[test]
-fn levels_work_on_the_shelf_not_only_in_game() {
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    let mut a = boot(d.path());
-    assert!(matches!(a.phase(), Phase::Shelf));
-    a.apply(Action::BlueLightUp);
-    a.flush_state();
-    assert_eq!(read_slot_state(d.path()).blue_light, 1);
-}
-
-#[test]
 fn adjusting_a_level_in_game_leaves_the_game_running() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");
@@ -150,4 +140,15 @@ fn turning_the_volume_up_saves_the_unmute_with_the_level() {
         !saved.muted,
         "the card still says muted after the sound came back"
     );
+}
+
+#[test]
+fn levels_work_on_the_shelf_not_only_in_game() {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let mut a = boot(d.path());
+    assert!(matches!(a.phase(), Phase::Shelf));
+    let before = read_slot_state(d.path()).brightness;
+    a.apply(Action::BrightnessUp);
+    a.flush_state();
+    assert_ne!(read_slot_state(d.path()).brightness, before);
 }

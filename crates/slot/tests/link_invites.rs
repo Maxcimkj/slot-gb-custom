@@ -251,36 +251,35 @@ fn the_stronger_host_wins_and_sticks() {
     cancel(&mut app);
 }
 
-fn kid_state(locked: bool, cart: Option<&str>) -> slot_store::SlotState {
+fn kid_state(cart: Option<&str>) -> slot_store::SlotState {
     slot_store::SlotState {
         clock_set: true,
         cart: cart.map(str::to_string),
-        kid_mode: match locked {
-            true => slot_store::KidMode::Shelves,
-            false => slot_store::KidMode::Off,
-        },
         ..slot_store::SlotState::default()
     }
 }
 
-fn kid_card(locked: bool, cart: Option<&str>) -> TempDir {
+fn kid_card(cart: Option<&str>) -> TempDir {
     let d = common::tmp_root_with_carts(&["Emerald", "Zzz"]);
-    slot_store::write_slot_state(d.path(), &kid_state(locked, cart)).expect("write slot.state");
+    slot_store::write_slot_state(d.path(), &kid_state(cart)).expect("write slot.state");
     d
 }
 
-fn kid_on_shelf(locked: bool) -> (App, TempDir, FakeBleRemote) {
-    let d = kid_card(locked, None);
+fn kid_on_shelf(warm: bool) -> (App, TempDir, FakeBleRemote) {
+    let d = kid_card(None);
     let mut app = App::boot(d.path());
     let (ble, remote) = FakeBle::new();
     app.set_ble(Box::new(ble));
     idle(&mut app, 50);
     assert!(matches!(app.phase(), Phase::Shelf), "{:?}", app.phase());
+    if warm {
+        settle(&mut app);
+    }
     (app, d, remote)
 }
 
 fn kid_playing(stem: &str) -> (App, TempDir, FakeBleRemote) {
-    let d = kid_card(true, Some(stem));
+    let d = kid_card(Some(stem));
     let mut app = App::boot(d.path());
     app.set_snapshot(common::StubSnapshot::boxed());
     app.on_core_ready();
@@ -292,6 +291,7 @@ fn kid_playing(stem: &str) -> (App, TempDir, FakeBleRemote) {
     let (ble, remote) = FakeBle::new();
     app.set_ble(Box::new(ble));
     idle(&mut app, 50);
+    settle(&mut app);
     (app, d, remote)
 }
 
@@ -313,18 +313,6 @@ fn a_kid_on_the_shelf_listens() {
     );
 }
 
-#[test]
-fn an_unlocked_shelf_never_listens() {
-    let (mut app, _d, ble) = kid_on_shelf(false);
-    idle(&mut app, 200);
-    assert!(
-        matches!(last_want(&ble), None | Some(BleWant::Off)),
-        "an unlocked shelf turned Bluetooth on: {:?}",
-        ble.wants()
-    );
-    assert!(!ble.wants().contains(&BleWant::Listen));
-}
-
 fn settle(app: &mut App) {
     for _ in 0..6 {
         app.update(1.0);
@@ -332,18 +320,18 @@ fn settle(app: &mut App) {
 }
 
 #[test]
-fn bluetooth_stays_off_through_boot_then_warms() {
+fn bluetooth_stays_off_through_boot_then_listens() {
     let (mut app, _d, ble) = kid_on_shelf(false);
     assert!(ble.wants().is_empty(), "{:?}", ble.wants());
     settle(&mut app);
-    assert_eq!(last_want(&ble), Some(BleWant::Ready), "{:?}", ble.wants());
+    assert_eq!(last_want(&ble), Some(BleWant::Listen), "{:?}", ble.wants());
 }
 
 #[test]
-fn closing_the_lid_cools_bluetooth_and_opening_warms_it() {
+fn closing_the_lid_stops_listening_and_opening_listens_again() {
     let (mut app, _d, ble) = kid_on_shelf(false);
     settle(&mut app);
-    assert_eq!(last_want(&ble), Some(BleWant::Ready));
+    assert_eq!(last_want(&ble), Some(BleWant::Listen));
     app.apply(Action::LidClose);
     assert!(
         pump(&mut app, |_| last_want(&ble) == Some(BleWant::Off)),
@@ -352,7 +340,7 @@ fn closing_the_lid_cools_bluetooth_and_opening_warms_it() {
     );
     app.apply(Action::LidOpen);
     settle(&mut app);
-    assert_eq!(last_want(&ble), Some(BleWant::Ready), "{:?}", ble.wants());
+    assert_eq!(last_want(&ble), Some(BleWant::Listen), "{:?}", ble.wants());
 }
 
 #[test]
@@ -477,8 +465,7 @@ fn the_card_holds_the_game() {
     common::write_retail_header(&d, "Emerald", "POKEMON RUBY", "AXVE");
     slot_store::write_selected_core(d.path(), Platform::Gba, "Emerald", Core::Mgba)
         .expect("write core");
-    slot_store::write_slot_state(d.path(), &kid_state(true, Some("Emerald")))
-        .expect("write slot.state");
+    slot_store::write_slot_state(d.path(), &kid_state(Some("Emerald"))).expect("write slot.state");
     let mut s = Session::boot(d.path().to_path_buf());
     let mut now: Millis = 0;
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -628,12 +615,11 @@ fn far_spawn(
     })
 }
 
-fn kid_slot(mode: slot_store::KidMode, cart: Option<(&str, Platform)>) -> slot_store::SlotState {
+fn kid_slot(cart: Option<(&str, Platform)>) -> slot_store::SlotState {
     slot_store::SlotState {
         clock_set: true,
         cart: cart.map(|(stem, _)| stem.to_string()),
         cart_platform: cart.map(|(_, p)| p),
-        kid_mode: mode,
         ..slot_store::SlotState::default()
     }
 }
@@ -674,10 +660,7 @@ fn emerald_on(core: Core, far: Far) -> Kid {
     slot_store::write_selected_core(d.path(), Platform::Gba, "Emerald", core).expect("write core");
     let mut kid = kid_session(
         d,
-        kid_slot(
-            slot_store::KidMode::Shelves,
-            Some(("Emerald", Platform::Gba)),
-        ),
+        kid_slot(Some(("Emerald", Platform::Gba))),
         (Platform::Gba, core, "Emerald"),
         far,
     );
@@ -749,7 +732,7 @@ fn the_switch_lasts_one_link() {
     kid.until("LINKED never handed the game back", |k| {
         !k.s.app().game_menu_open()
     });
-    kid.s.app_mut().apply(Action::QuickMenu);
+    kid.s.app_mut().apply(Action::Eject);
     assert!(!kid.s.app().link_active(), "eject left the link up");
     assert_eq!(kid.s.app().link_core(), None);
     assert_eq!(kid.s.app().join_target(), None);
@@ -772,7 +755,7 @@ fn accepting_from_the_shelf_starts_the_game() {
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     let mut kid = kid_session(
         d,
-        kid_slot(slot_store::KidMode::Shelves, None),
+        kid_slot(None),
         (Platform::Gba, Core::Gpsp, "Emerald"),
         Far::Waits,
     );
@@ -789,7 +772,8 @@ fn accepting_from_the_shelf_starts_the_game() {
     assert_eq!(kid.joined(), vec![RadioRole::Join(AP)]);
 }
 
-fn returns_to_favorites(mode: slot_store::KidMode) {
+#[test]
+fn a_kid_on_every_shelf_returns_to_their_shelf_after_an_invite() {
     let d = common::tmp_root_with_carts(&["Aaa", "Emerald", "Zzz"]);
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     let favorite = |stem: &str| slot_store::Recent {
@@ -798,8 +782,7 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
     };
     let state = slot_store::SlotState {
         favorites: vec![favorite("Aaa"), favorite("Zzz")],
-        kid_shelf: "favorites".into(),
-        ..kid_slot(mode, None)
+        ..kid_slot(None)
     };
     let port = common::free_port();
     let mut kid = kid_session(
@@ -808,16 +791,14 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
         (Platform::Gba, Core::Gpsp, "Emerald"),
         Far::Hosts(port),
     );
-    if mode == slot_store::KidMode::Shelves {
-        for _ in 0..8 {
-            if kid.s.app().shelf_platform_name() == Some("Favorites") {
-                break;
-            }
-            kid.s.app_mut().apply(Action::NextShelf);
-            kid.step(&[]);
+    for _ in 0..8 {
+        if kid.s.app().shelf_platform_name() == Some("Favorites") {
+            break;
         }
-        assert_eq!(kid.s.app().shelf_platform_name(), Some("Favorites"));
+        kid.s.app_mut().apply(Action::NextShelf);
+        kid.step(&[]);
     }
+    assert_eq!(kid.s.app().shelf_platform_name(), Some("Favorites"));
     assert_eq!(kid.s.app().selected_stem(), Some("Aaa"));
     kid.s.app_mut().apply(Action::GbaDown(Btn::Right));
     kid.s.app_mut().apply(Action::GbaUp(Btn::Right));
@@ -832,7 +813,7 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
     kid.until("LINKED never handed the game back", |k| {
         !k.s.app().game_menu_open()
     });
-    kid.s.app_mut().apply(Action::QuickMenu);
+    kid.s.app_mut().apply(Action::Eject);
     kid.until("the cart never came out", |k| {
         matches!(k.s.app().phase(), Phase::Shelf)
     });
@@ -847,16 +828,6 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
         Some("Aaa"),
         "the kid came back to a shelf other than Favorites"
     );
-}
-
-#[test]
-fn a_kid_returns_to_their_shelf_after_an_invite() {
-    returns_to_favorites(slot_store::KidMode::OneShelf);
-}
-
-#[test]
-fn a_kid_on_every_shelf_returns_to_their_shelf_after_an_invite() {
-    returns_to_favorites(slot_store::KidMode::Shelves);
 }
 
 #[test]
@@ -894,7 +865,7 @@ fn gambatte_switches_to_mgba_for_the_link() {
         .expect("write core");
     let mut kid = kid_session(
         d,
-        kid_slot(slot_store::KidMode::Shelves, Some(("Tetris", Platform::Gb))),
+        kid_slot(Some(("Tetris", Platform::Gb))),
         (Platform::Gb, Core::Gambatte, "Tetris"),
         Far::Waits,
     );
@@ -939,7 +910,7 @@ fn counter(kid: &Kid) -> u64 {
 }
 
 fn eject_and_land(kid: &mut Kid) {
-    kid.s.app_mut().apply(Action::QuickMenu);
+    kid.s.app_mut().apply(Action::Eject);
     kid.until("the cart never came out", |k| {
         matches!(k.s.app().phase(), Phase::Shelf)
     });
@@ -964,10 +935,7 @@ fn a_switched_core_starts_clean_and_keeps_the_gpsp_resume() {
         .expect("write core");
     let mut kid = kid_session(
         d,
-        kid_slot(
-            slot_store::KidMode::Shelves,
-            Some(("Emerald", Platform::Gba)),
-        ),
+        kid_slot(Some(("Emerald", Platform::Gba))),
         (Platform::Gba, Core::Mgba, "Emerald"),
         Far::Hosts(port),
     );
@@ -1014,7 +982,7 @@ fn a_lid_shut_before_the_game_starts_drops_the_invite() {
     }
     let mut kid = kid_session(
         d,
-        kid_slot(slot_store::KidMode::Shelves, None),
+        kid_slot(None),
         (Platform::Gba, Core::Mgba, "Zzz"),
         Far::Waits,
     );
@@ -1072,10 +1040,7 @@ fn kid_on_real_gpsp(own: Core, far: Far) -> Option<Kid> {
     .expect("plant a core under gpSP's name");
     let mut kid = kid_session(
         d,
-        kid_slot(
-            slot_store::KidMode::Shelves,
-            Some(("Emerald", Platform::Gba)),
-        ),
+        kid_slot(Some(("Emerald", Platform::Gba))),
         (Platform::Gba, own, "Emerald"),
         far,
     );
@@ -1286,7 +1251,7 @@ fn kid_on_a_long_shelf() -> Kid {
     common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     kid_session(
         d,
-        kid_slot(slot_store::KidMode::Shelves, None),
+        kid_slot(None),
         (Platform::Gba, Core::Gpsp, "Emerald"),
         Far::Waits,
     )

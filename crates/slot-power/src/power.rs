@@ -67,6 +67,10 @@ impl Power {
         self.platform.set_volume(percent);
     }
 
+    pub fn online(&self) -> Option<bool> {
+        self.platform.online()
+    }
+
     pub fn relink_adb(&mut self) -> bool {
         self.platform.relink_adb()
     }

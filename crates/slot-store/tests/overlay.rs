@@ -1,5 +1,4 @@
 use slot_store::overlay::{overlay_entries, overlay_part, OverlayPart};
-use slot_store::{read_slot_state, write_slot_state, SlotState};
 
 #[test]
 fn overlay_part_reads_suffixes_case_insensitively() {
@@ -66,31 +65,6 @@ fn a_top_only_set_is_still_an_entry() {
     assert_eq!(e[0].top.as_deref(), Some("glass_top.png"));
     assert_eq!(e[0].both, None);
     assert_eq!(e[0].bottom, None);
-}
-
-#[test]
-fn overlay_picks_survive_a_save_and_load() {
-    let d = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
-    let s = SlotState {
-        overlay_gba: Some("grid".into()),
-        overlay_gb: None,
-        overlay_gbc: Some("lcd".into()),
-        ..SlotState::default()
-    };
-    write_slot_state(d.path(), &s).unwrap();
-    let back = read_slot_state(d.path());
-    assert_eq!(back.overlay_gba.as_deref(), Some("grid"));
-    assert_eq!(back.overlay_gb, None);
-    assert_eq!(back.overlay_gbc.as_deref(), Some("lcd"));
-}
-
-#[test]
-fn overlays_default_to_off() {
-    let s = SlotState::default();
-    assert_eq!(s.overlay_gba, None);
-    assert_eq!(s.overlay_gb, None);
-    assert_eq!(s.overlay_gbc, None);
 }
 
 #[test]

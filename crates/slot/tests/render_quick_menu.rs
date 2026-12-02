@@ -124,7 +124,6 @@ fn the_quick_menu_renders_full_screen() {
     let mut tips = Vec::new();
     for (name, selected) in [
         ("general", QuickRow::General),
-        ("game", QuickRow::Game),
         ("screen", QuickRow::Screen),
         ("network", QuickRow::Network),
         ("system", QuickRow::System),
@@ -222,58 +221,6 @@ fn the_quick_menu_renders_full_screen() {
 }
 
 #[test]
-fn every_fast_forward_speed_sits_on_the_rows_right_edge_and_clears_the_label() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    clocked(d.path());
-    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-    f.upload_faces(&mut c);
-    let mut input = Script(VecDeque::new());
-    tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::Game.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
-    tap(&mut f, &mut input, Btn::Left);
-    tap(&mut f, &mut input, Btn::Left);
-
-    let top = quick_row_top(
-        slot_ui::Canvas::FRAMED,
-        QuickRow::FastForward,
-        &f.app().hidden_rows(),
-    ) as usize;
-    for name in ["2x", "3x", "4x", "6x", "8x"] {
-        let px = composed(&mut f, &mut c, name);
-        let value = inked(&px, 360..OUT_W as usize, top);
-        let last = *value
-            .last()
-            .unwrap_or_else(|| panic!("{name}: the Fast Forward row has no value"));
-        assert!(
-            (679..=688).contains(&last),
-            "{name} ends at x {last}, off the edge every other value keeps"
-        );
-        assert!(
-            inked(&px, 350..370, top).is_empty(),
-            "{name} reaches the middle of the row"
-        );
-        let label = inked(&px, 40..350, top);
-        let first = *label
-            .first()
-            .unwrap_or_else(|| panic!("{name}: the Fast Forward row has no label"));
-        assert!(
-            (53..=57).contains(&first),
-            "the label moved to x {first} to make room for {name}"
-        );
-        tap(&mut f, &mut input, Btn::Right);
-    }
-}
-
-#[test]
 fn the_game_boy_page_shows_the_palette_by_name() {
     let Ok(surface) = HeadlessSurface::new() else {
         return;
@@ -295,11 +242,7 @@ fn the_game_boy_page_shows_the_palette_by_name() {
         tap(&mut f, &mut input, Btn::Down);
     }
     tap(&mut f, &mut input, Btn::A);
-    let hidden = [
-        QuickRow::GbaOverlay,
-        QuickRow::GbOverlay,
-        QuickRow::GbcOverlay,
-    ];
+    let hidden = f.app().hidden_rows();
     for _ in 0..QuickRow::GbPalette.position(&hidden) {
         tap(&mut f, &mut input, Btn::Down);
     }
@@ -347,10 +290,6 @@ fn the_about_label_is_on_the_tinted_wallpaper() {
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::System.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
     for _ in 0..QuickRow::About.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
@@ -387,10 +326,10 @@ fn the_general_page_renders() {
     tap(&mut f, &mut input, Btn::A);
     assert_eq!(f.app().quick_menu(), Some(QuickRow::Theme));
     composed(&mut f, &mut c, "general");
-    for _ in 0..QuickRow::KidMode.position(&f.app().hidden_rows()) {
+    for _ in 0..QuickRow::Recents.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::KidMode));
+    assert_eq!(f.app().quick_menu(), Some(QuickRow::Recents));
     composed(&mut f, &mut c, "general-bottom");
 }
 
@@ -442,53 +381,6 @@ fn the_general_screen_page_renders() {
 }
 
 #[test]
-fn the_controls_pages_render() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    clocked(d.path());
-    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-    f.upload_faces(&mut c);
-    let mut input = Script(VecDeque::new());
-    tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::Controls.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::ControlsShelf));
-    composed(&mut f, &mut c, "controls");
-    tap(&mut f, &mut input, Btn::A);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::ShelfPrev));
-    composed(&mut f, &mut c, "controls-shelf");
-    tap(&mut f, &mut input, Btn::B);
-    tap(&mut f, &mut input, Btn::Up);
-    tap(&mut f, &mut input, Btn::A);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::GameUp));
-    composed(&mut f, &mut c, "controls-in-game");
-    tap(&mut f, &mut input, Btn::Y);
-    assert!(!f.app().reset_prompt());
-    tap(&mut f, &mut input, Btn::X);
-    composed(&mut f, &mut c, "controls-in-game-changed");
-    tap(&mut f, &mut input, Btn::Y);
-    assert!(f.app().reset_prompt());
-    composed(&mut f, &mut c, "controls-reset");
-    tap(&mut f, &mut input, Btn::B);
-    tap(&mut f, &mut input, Btn::B);
-    tap(&mut f, &mut input, Btn::Up);
-    tap(&mut f, &mut input, Btn::A);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::ScSave));
-    composed(&mut f, &mut c, "controls-shortcuts");
-    tap(&mut f, &mut input, Btn::X);
-    tap(&mut f, &mut input, Btn::Y);
-    composed(&mut f, &mut c, "controls-shortcuts-reset");
-    tap(&mut f, &mut input, Btn::B);
-}
-
-#[test]
 fn the_shortcuts_page_renders() {
     let Ok(surface) = HeadlessSurface::new() else {
         return;
@@ -531,80 +423,6 @@ fn the_shortcuts_page_renders() {
     assert!(
         thumb > track && track > clear,
         "no scroll bar at the right edge: thumb {thumb}, track {track}, above it {clear}"
-    );
-}
-
-#[test]
-fn the_left_stick_row_keeps_its_label_clear_of_its_value() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    clocked(d.path());
-    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-    f.set_left_stick(true);
-    f.upload_faces(&mut c);
-    let mut input = Script(VecDeque::new());
-    tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::Game.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
-    let hidden = f.app().hidden_rows();
-    for _ in 0..QuickRow::LeftStick.position(&hidden) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::LeftStick));
-    let top = quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::LeftStick, &hidden) as usize;
-    let px = composed(&mut f, &mut c, "left-stick");
-    let ink = inked(&px, 40..OUT_W as usize, top);
-    assert!(!ink.is_empty(), "the Left Stick row drew nothing");
-    let gap = ink.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
-    assert!(
-        gap >= 24,
-        "the label runs into the value, widest gap {gap} px"
-    );
-}
-
-#[test]
-fn resume_on_power_on_stays_clear_of_its_value() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    clocked(d.path());
-    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-    f.upload_faces(&mut c);
-    let mut input = Script(VecDeque::new());
-    tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::Game.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
-    let hidden = f.app().hidden_rows();
-    for _ in 0..QuickRow::ResumePowerOn.position(&hidden) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::Right);
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::ResumePowerOn));
-    assert_eq!(
-        f.app().quick_value(QuickRow::ResumePowerOn),
-        Some(slot_ui::QuickValue::Off)
-    );
-    let top = quick_row_top(slot_ui::Canvas::FRAMED, QuickRow::ResumePowerOn, &hidden) as usize;
-    let px = composed(&mut f, &mut c, "power-on");
-    let ink = inked(&px, 40..OUT_W as usize, top);
-    assert!(!ink.is_empty(), "the Resume on Power On row drew nothing");
-    let gap = ink.windows(2).map(|w| w[1] - w[0]).max().unwrap_or(0);
-    assert!(
-        gap >= 24,
-        "the label runs into the value, widest gap {gap} px"
     );
 }
 
@@ -857,10 +675,6 @@ fn about_shows_x_restart() {
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::Menu);
-    for _ in 0..QuickRow::System.position(&[]) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    tap(&mut f, &mut input, Btn::A);
     for _ in 0..QuickRow::About.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
@@ -1104,79 +918,6 @@ fn the_tools_page_opens_offline_and_its_rows_ask_for_wifi() {
     composed(&mut f, &mut c, "tools-offline");
 }
 
-fn footer_cols(px: &[u8]) -> Vec<usize> {
-    let top = slot_ui::FOOTER_Y as usize;
-    (0..OUT_W as usize / 2)
-        .filter(|&x| {
-            (top..top + slot_ui::HINT_H as usize).any(|y| at(px, x, y).iter().all(|c| *c > 0xc0))
-        })
-        .collect()
-}
-
-#[test]
-fn the_shelf_footer_shows_what_battery_display_asks_for() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let mut cols = Vec::new();
-    for display in slot_store::BatteryDisplay::ALL {
-        let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-        clocked(d.path());
-        let mut s = slot_store::read_slot_state(d.path());
-        s.battery_display = display;
-        slot_store::write_slot_state(d.path(), &s).expect("write slot.state");
-        let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-        f.upload_faces(&mut c);
-        let mut input = Script(VecDeque::new());
-        f.advance(&mut input);
-        let px = composed(&mut f, &mut c, &format!("battery-{}", display.key()));
-        cols.push(footer_cols(&px));
-    }
-    let [both, icon, percent] = [&cols[0], &cols[1], &cols[2]];
-    let gauge_x = 40;
-    let bolt: Vec<usize> = both.iter().copied().filter(|&x| x < gauge_x).collect();
-    assert!(
-        !bolt.is_empty(),
-        "the sim battery is not charging, so the bolt test is moot"
-    );
-    let capsule: Vec<usize> = icon.iter().copied().filter(|&x| x >= gauge_x).collect();
-    let number: Vec<usize> = both.iter().copied().filter(|x| !icon.contains(x)).collect();
-    assert!(!capsule.is_empty(), "Icon drew no capsule");
-    assert!(!number.is_empty(), "Both drew no number");
-    assert!(
-        icon.iter().all(|x| both.contains(x)),
-        "Icon drew something Both does not"
-    );
-    assert!(
-        capsule.last() < number.first(),
-        "the number does not sit after the capsule: {capsule:?} {number:?}"
-    );
-    let text: Vec<usize> = percent.iter().copied().filter(|&x| x >= gauge_x).collect();
-    assert_eq!(
-        percent
-            .iter()
-            .copied()
-            .filter(|&x| x < gauge_x)
-            .collect::<Vec<_>>(),
-        bolt,
-        "the bolt moved"
-    );
-    assert!(
-        text[0].abs_diff(capsule[0]) <= 1,
-        "Percentage starts at {} and the capsule at {}",
-        text[0],
-        capsule[0]
-    );
-    let span = |c: &[usize]| c[c.len() - 1] - c[0];
-    assert!(
-        span(&text).abs_diff(span(&number)) <= 1,
-        "Percentage prints {text:?}, Both printed {number:?}"
-    );
-}
-
 fn nickname_value_glow(name: &str, nickname: &str) -> u8 {
     let Ok(surface) = HeadlessSurface::new() else {
         return 0;
@@ -1196,16 +937,16 @@ fn nickname_value_glow(name: &str, nickname: &str) -> u8 {
     f.upload_faces(&mut c);
     let mut input = Script(VecDeque::new());
     open_system(&mut f, &mut input);
-    for _ in 0..QuickRow::About.position(&f.app().hidden_rows()) {
+    for _ in 0..QuickRow::CheckUpdates.position(&f.app().hidden_rows()) {
         tap(&mut f, &mut input, Btn::Down);
     }
-    assert_eq!(f.app().quick_menu(), Some(QuickRow::About));
+    assert_eq!(f.app().quick_menu(), Some(QuickRow::CheckUpdates));
     let px = composed(&mut f, &mut c, name);
     let hidden = f.app().hidden_rows();
     let top = slot_ui::quick_row_top_at(
         slot_ui::Canvas::FRAMED,
         QuickRow::Nickname,
-        QuickRow::About,
+        QuickRow::CheckUpdates,
         &hidden,
     ) as usize;
     let mut glow = 0u8;

@@ -5,7 +5,6 @@ use slot::app::BottomSource;
 use slot::frontend::Frontend;
 use slot::input::DeviceInput;
 use slot::pacer::Pacer;
-use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
 use slot_power::{trace_first_frame, DevicePlatform};
@@ -51,30 +50,17 @@ pub fn run() {
     };
     slot::boot_time::mark("compositor");
     let panel = surface.window_size();
-    let env = |key| std::env::var(key).ok();
-    let turn = panel_turn(
-        panel,
-        slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").as_deref(),
-        env("SLOT_ROTATE").as_deref(),
-    );
-    let turned = turn != PanelTurn::None;
-    let window = if turned { (panel.1, panel.0) } else { panel };
-    eprintln!(
-        "slot: baseos target {}, model {}, rotation ccw {}",
-        slot::baseos::var("BASEOS_TARGET").unwrap_or_default(),
-        slot::baseos::var("BASEOS_MODEL").unwrap_or_default(),
-        slot::baseos::var("BASEOS_PANEL_ROTATION_CCW").unwrap_or_default()
-    );
-    eprintln!(
-        "slot: panel {}x{}, canvas {}x{}, turn {turn:?}",
-        panel.0, panel.1, window.0, window.1
-    );
-    if turned {
-        if let Err(e) = compositor.set_panel_turn(panel, turn == PanelTurn::Ccw) {
-            eprintln!("slot: {e}");
-            return;
-        }
+    if !slot::unsupported::supported_panel(panel) {
+        slot::unsupported::run_unsupported(&mut *surface, &mut compositor);
+        return;
     }
+    let window = panel;
+    eprintln!(
+        "slot: baseos target {}, model {}",
+        slot::baseos::var("BASEOS_TARGET").unwrap_or_default(),
+        slot::baseos::var("BASEOS_MODEL").unwrap_or_default()
+    );
+    eprintln!("slot: panel {}x{}", panel.0, panel.1);
     let platform = DevicePlatform::new(root.clone());
     eprintln!("slot: {}", platform.report());
     platform.trace_boot();
@@ -95,9 +81,6 @@ pub fn run() {
     slot::boot_time::mark("bezel");
     let mut input = DeviceInput::open(keymap, &root);
     slot::boot_time::mark("input");
-    if slot::kid::unlock_chord(input.held_at_open()) {
-        frontend.app_mut().unlock_kid_mode();
-    }
     let card = root.clone();
     let _ = std::thread::Builder::new()
         .name("slot-bootlogo".into())

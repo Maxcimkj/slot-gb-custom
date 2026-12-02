@@ -13,7 +13,7 @@ use slot::link_radio::HostAp;
 use slot_gfx::{Compositor, HeadlessSurface};
 use slot_input::{InputSource, Millis, RawEvent};
 use slot_power::SimPlatform;
-use slot_store::{write_slot_state, KidMode, SlotState};
+use slot_store::{write_slot_state, SlotState};
 
 const AP: HostAp = HostAp {
     freq_mhz: 5180,
@@ -83,7 +83,6 @@ fn render_card(panel: (u32, u32), name: &str, kind: LinkKind) {
         d.path(),
         &SlotState {
             clock_set: true,
-            kid_mode: KidMode::Shelves,
             ..SlotState::default()
         },
     )
@@ -105,25 +104,10 @@ fn render_card(panel: (u32, u32), name: &str, kind: LinkKind) {
     f.compose(&mut c);
     let before = c.read_frame();
     write_png(&format!("invite-{name}-before"), panel.0, panel.1, &before);
-    let ink = |xs: std::ops::Range<u32>| {
-        (436..466)
-            .flat_map(|y| xs.clone().map(move |x| (x, y)))
-            .filter(|&(x, y)| sum(at(&before, panel.0, x, y)) > 600)
-            .count()
-    };
-    let (by_battery, by_clock) = (ink(140..175), ink(panel.0 - 115..panel.0 - 85));
-    if panel.0 * 3 <= panel.1 * 4 {
-        assert!(
-            by_battery == 0 && by_clock > 20,
-            "{name}: the bear should sit left of the clock (battery side {by_battery}, clock side {by_clock})"
-        );
-    } else {
-        assert!(
-            by_battery > 20 && by_clock == 0,
-            "{name}: the bear should follow the battery (battery side {by_battery}, clock side {by_clock})"
-        );
-    }
 
+    for _ in 0..6 {
+        f.app_mut().update(1.0);
+    }
     let mut heard = common::heard_host(&d, "Mario Kart", 7, AP, -60);
     heard.advert.kind = kind;
     remote.hear(heard);

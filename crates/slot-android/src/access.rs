@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use android_activity::AndroidApp;
 use jni::objects::{JObject, JString};
 use jni::JavaVM;
-use slot_power::{Battery, BatteryReader, Charge, VolumeSetter};
+use slot_power::{Battery, BatteryReader, Charge, OnlineCheck, VolumeSetter};
 
 const ALL_FILES: &str = "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION";
 
@@ -207,5 +207,62 @@ pub fn volume_setter(app: &AndroidApp) -> Option<VolumeSetter> {
         if let Err(e) = set {
             eprintln!("slot: volume: {e}");
         }
+    }))
+}
+
+const NET_CAPABILITY_INTERNET: i32 = 12;
+
+fn has_internet(env: &mut jni::JNIEnv, activity: &JObject) -> jni::errors::Result<bool> {
+    let name = env.new_string("connectivity")?;
+    let manager = env
+        .call_method(
+            activity,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[(&name).into()],
+        )?
+        .l()?;
+    let network = env
+        .call_method(&manager, "getActiveNetwork", "()Landroid/net/Network;", &[])?
+        .l()?;
+    if network.is_null() {
+        return Ok(false);
+    }
+    let caps = env
+        .call_method(
+            &manager,
+            "getNetworkCapabilities",
+            "(Landroid/net/Network;)Landroid/net/NetworkCapabilities;",
+            &[(&network).into()],
+        )?
+        .l()?;
+    if caps.is_null() {
+        return Ok(false);
+    }
+    env.call_method(
+        &caps,
+        "hasCapability",
+        "(I)Z",
+        &[NET_CAPABILITY_INTERNET.into()],
+    )?
+    .z()
+}
+
+pub fn online_check(app: &AndroidApp) -> Option<OnlineCheck> {
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
+    let activity = {
+        let env = vm.attach_current_thread().ok()?;
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+        env.new_global_ref(activity).ok()?
+    };
+    Some(Box::new(move || {
+        let Ok(mut env) = vm.attach_current_thread_permanently() else {
+            return false;
+        };
+        let online = env.with_local_frame(8, |env| has_internet(env, activity.as_obj()));
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        online.unwrap_or(false)
     }))
 }

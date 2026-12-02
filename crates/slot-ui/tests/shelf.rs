@@ -440,7 +440,6 @@ fn the_gauge_is_white_in_dark_mode_and_black_in_light_mode() {
                     charge: Charge::Discharging,
                 }),
                 percent: Printed { face: None, w: 30 },
-                ..Gauge::default()
             },
             None,
             Printed { face: None, w: 40 },
@@ -469,7 +468,6 @@ fn the_band_prints_the_charge_at_one_margin_and_the_clock_at_the_other() {
                 charge: Charge::Charging,
             }),
             percent: Printed { face: None, w: 30 },
-            ..Gauge::default()
         },
         Some(TexId::from_raw(1)),
         Printed { face: None, w: 40 },
@@ -521,7 +519,6 @@ fn the_footer_does_not_move_the_gauge_when_the_charge_state_changes() {
                 charge: Charge::Discharging,
             }),
             percent: Printed { face: None, w: 30 },
-            ..Gauge::default()
         },
         None,
         Printed { face: None, w: 40 },
@@ -537,7 +534,6 @@ fn the_footer_does_not_move_the_gauge_when_the_charge_state_changes() {
                 charge: Charge::Charging,
             }),
             percent: Printed { face: None, w: 30 },
-            ..Gauge::default()
         },
         Some(TexId::from_raw(2)),
         Printed { face: None, w: 40 },

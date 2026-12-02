@@ -114,10 +114,9 @@ fn a_shot_is_the_screen_without_the_toast_or_the_tint(window: (u32, u32), name: 
     tap(&mut f, &mut input, Btn::A);
     run_for(&mut f, &mut c, &mut input, window, 4.0);
     for _ in 0..20 {
-        select_with(&mut f, &mut input, Btn::Right);
+        select_with(&mut f, &mut input, Btn::Down);
     }
     run_for(&mut f, &mut c, &mut input, window, 3.0);
-    assert!(f.app().blue_light() > 0, "blue light did not go up");
 
     select_with(&mut f, &mut input, Btn::R1);
     assert_eq!(f.app().toast(), Some(Toast::StateSaved));
@@ -154,7 +153,7 @@ fn a_shot_is_the_screen_without_the_toast_or_the_tint(window: (u32, u32), name: 
     let tint = worst_gap(&shot, &panel, band..h, w);
     assert!(
         tint > 10,
-        "the blue light did not tint the panel, so this proves nothing: {tint}"
+        "dimming did not tint the panel, so this proves nothing: {tint}"
     );
 
     run_for(&mut f, &mut c, &mut input, window, 0.5);
@@ -280,9 +279,4 @@ fn run_until(
 #[test]
 fn a_shot_on_the_rg_sp_is_the_screen_without_the_toast_or_the_tint() {
     a_shot_is_the_screen_without_the_toast_or_the_tint((720, 480), "rgsp");
-}
-
-#[test]
-fn a_shot_on_the_rg35xxsp_is_the_screen_without_the_toast_or_the_tint() {
-    a_shot_is_the_screen_without_the_toast_or_the_tint((640, 480), "rg35xxsp");
 }

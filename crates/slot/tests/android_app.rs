@@ -17,6 +17,20 @@ fn android_hides_the_rows_it_cannot_serve() {
 }
 
 #[test]
+fn android_lifts_about_out_of_an_empty_system_page() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = App::boot(d.path());
+    a.set_on_android(true);
+    let hidden = a.hidden_rows();
+    assert!(
+        hidden.contains(&slot_ui::QuickRow::System),
+        "an empty System page shows"
+    );
+    assert!(!hidden.contains(&slot_ui::QuickRow::About), "About is gone");
+    assert_eq!(slot_ui::QuickRow::About.page(), &slot_ui::QuickRow::MAIN);
+}
+
+#[test]
 fn the_handhelds_still_show_them() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let a = app_playing_in(d.path(), "Emerald");
@@ -161,4 +175,73 @@ fn the_handhelds_scale_their_own_samples() {
     let a = app_playing_in(d.path(), "Emerald");
     assert!(a.output_volume() < 100);
     assert_eq!(a.applied_volume(), a.output_volume());
+}
+
+struct Net(Option<bool>, slot_power::SimPlatform);
+
+impl slot_power::Platform for Net {
+    fn set_backlight(&mut self, step: u8) {
+        self.1.set_backlight(step);
+    }
+    fn battery(&self) -> Option<slot_power::Battery> {
+        self.1.battery()
+    }
+    fn charge(&self) -> slot_power::Charge {
+        self.1.charge()
+    }
+    fn set_led(&mut self, state: slot_power::LedState) {
+        self.1.set_led(state);
+    }
+    fn poweroff(&mut self) -> ! {
+        self.1.poweroff()
+    }
+    fn restart(&mut self) -> ! {
+        self.1.restart()
+    }
+    fn root(&self) -> &std::path::Path {
+        self.1.root()
+    }
+    fn now(&self) -> i64 {
+        self.1.now()
+    }
+    fn set_clock(&mut self, secs: i64) {
+        self.1.set_clock(secs);
+    }
+    fn set_rumble(&mut self, strength: u16) {
+        self.1.set_rumble(strength);
+    }
+    fn online(&self) -> Option<bool> {
+        self.0
+    }
+}
+
+fn with_net(online: Option<bool>) -> (tempfile::TempDir, slot::app::App) {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.set_power(slot_power::Power::new(
+        Box::new(Net(
+            online,
+            slot_power::SimPlatform::at(d.path().to_path_buf()),
+        )),
+        std::time::Duration::from_secs(60),
+    ));
+    a.set_wifi(slot::wifi::Wifi::inline(Box::new(slot::wifi::Fake::new(
+        vec![],
+        &[],
+    ))));
+    (d, a)
+}
+
+#[test]
+fn the_platform_says_when_it_is_online() {
+    let (_d, a) = with_net(Some(true));
+    assert!(a.wifi_up());
+    let (_d, a) = with_net(Some(false));
+    assert!(!a.wifi_up());
+}
+
+#[test]
+fn a_platform_without_a_view_leaves_it_to_slots_own_wifi() {
+    let (_d, a) = with_net(None);
+    assert!(!a.wifi_up());
 }

@@ -35,6 +35,13 @@ pub fn link_port_lock() -> MutexGuard<'static, ()> {
     LINK_PORT_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub fn shot_on_card(root: &Path, stem: &str) {
+    let shot =
+        slot_store::ShotDir::new(root, CartPlatform::Gba, stem).path("2026-01-01_00-00-00-000");
+    std::fs::create_dir_all(shot.parent().unwrap()).unwrap();
+    std::fs::write(shot, b"png").unwrap();
+}
+
 pub fn tmp_root_with_carts(stems: &[&str]) -> TempDir {
     let d = tmp_root();
     for stem in stems {

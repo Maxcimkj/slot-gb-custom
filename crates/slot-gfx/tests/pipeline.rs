@@ -730,23 +730,6 @@ fn the_grid_lines_every_game_boy_pixel_evenly_when_stretched() {
 }
 
 #[test]
-fn the_grid_keeps_game_boy_rows_even_when_stretched_on_a_4_by_3_panel() {
-    let Some((_g, _s, mut c)) = compositor() else {
-        return;
-    };
-    let (frame, w, h) = stretched_gb_grid(&mut c, (640, 480));
-    assert_eq!((w, h), (640, 427));
-    let (cols, rows) = grid_lines(&frame[..w * h * 4], w, h);
-    assert_eq!(cols.len(), GB_W, "dark columns: {cols:?}");
-    assert!(
-        cols.windows(2).all(|p| p[1] - p[0] == 4),
-        "columns: {cols:?}"
-    );
-    assert!(rows.windows(2).all(|p| p[1] - p[0] == 3), "rows: {rows:?}");
-    assert_eq!(rows.len(), 142, "dark rows: {rows:?}");
-}
-
-#[test]
 fn lcd_is_lcd3x_on_a_3_by_2_panel_and_the_grid_lcd_on_every_other() {
     assert_eq!(ScreenEffect::lcd_for((720, 480)), ScreenEffect::Lcd3x);
     for panel in [(640, 480), (720, 720), (1024, 768)] {
@@ -775,48 +758,6 @@ fn lcd_frame(
     (c.read_frame(), w as usize, h as usize)
 }
 
-fn every_fourth_line_grey(across: bool) -> Vec<u8> {
-    let mut buf = Vec::with_capacity((SRC_W * SRC_H * 4) as usize);
-    for y in 0..SRC_H {
-        for x in 0..SRC_W {
-            let line = if across { x } else { y };
-            let v = if line % 4 == 0 { 0x90 } else { 0 };
-            buf.extend_from_slice(&[v, v, v, 0]);
-        }
-    }
-    buf
-}
-
-fn line_light(c: &mut Compositor, effect: ScreenEffect, ch: usize, across: bool) -> Vec<f32> {
-    let window = (640, 480);
-    c.fit(window);
-    c.set_game_source_rect(WHOLE);
-    c.set_screen_effect(effect);
-    c.set_screen_power(1.0);
-    c.begin_frame();
-    c.upload_game(&every_fourth_line_grey(across));
-    c.draw_game();
-    let (w, h) = canvas_size(window);
-    let (w, h) = (w as usize, h as usize);
-    let frame = c.read_frame();
-    let linear = |x: usize, y: usize| (frame[(y * w + x) * 4 + ch] as f32 / 255.0).powf(2.2);
-    let (len, lines) = if across { (w, SRC_W) } else { (h, SRC_H) };
-    let span = len as f32 / lines as f32;
-    (4..lines as usize - 4)
-        .step_by(4)
-        .map(|k| {
-            let from = ((k - 1) as f32 * span) as usize;
-            let to = ((k + 2) as f32 * span).ceil() as usize;
-            (from..to)
-                .map(|i| match across {
-                    true => linear(i, h / 2),
-                    false => linear(w / 2, i),
-                })
-                .sum()
-        })
-        .collect()
-}
-
 fn spread(values: &[f32]) -> f32 {
     let (lo, hi) = values
         .iter()
@@ -840,25 +781,6 @@ fn the_grid_lcd_runs_red_green_blue_across_each_game_pixel_at_3x() {
                 _ => b > r + 20 && b > g + 20,
             };
             assert!(ok, "({x}, {y}) is {:?}", [r, g, b]);
-        }
-    }
-}
-
-#[test]
-fn the_grid_lcd_lights_every_game_pixel_alike_on_a_4_by_3_panel() {
-    let Some((_g, _s, mut c)) = compositor() else {
-        return;
-    };
-    for across in [true, false] {
-        for ch in 0..3 {
-            let sampled = line_light(&mut c, ScreenEffect::Lcd3x, ch, across);
-            let averaged = line_light(&mut c, ScreenEffect::LcdGrid, ch, across);
-            let mean = averaged.iter().sum::<f32>() / averaged.len() as f32;
-            let (before, after) = (spread(&sampled) / mean, spread(&averaged) / mean);
-            assert!(
-                after < 0.03 && after * 2.0 < before,
-                "channel {ch}, across {across}: LCD3x spread {before}, grid LCD {after}"
-            );
         }
     }
 }
@@ -1197,7 +1119,6 @@ fn laid_out(c: &mut Compositor, window: (u32, u32), layout: GameLayout, power: f
     c.fit(window);
     c.set_game_source_rect(GB_RECT);
     c.set_screen_effect(ScreenEffect::None);
-    c.set_sp_frame(true);
     c.set_game_layout(layout);
     c.set_screen_power(power);
     c.begin_frame();
@@ -1291,7 +1212,6 @@ fn the_band_layout_draws_exactly_as_before() {
             c.fit(window);
             c.set_game_source_rect(GB_RECT);
             c.set_screen_effect(ScreenEffect::None);
-            c.set_sp_frame(true);
             c.set_screen_power(1.0);
             c.begin_frame();
             c.upload_game(&gb_shaped(coded, [255, 0, 255]));

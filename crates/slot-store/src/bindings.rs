@@ -315,13 +315,9 @@ pub enum Shortcut {
     Screenshot,
     BrightnessUp,
     BrightnessDown,
-    BlueLightDown,
-    BlueLightUp,
     ColorCorrection,
     PaletteBack,
     PaletteNext,
-    ShaderNext,
-    ShaderBack,
     FastForward,
     FastForwardToggle,
     Rewind,
@@ -332,19 +328,15 @@ pub enum Shortcut {
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 19] = [
+    pub const ALL: [Shortcut; 15] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
         Shortcut::BrightnessUp,
         Shortcut::BrightnessDown,
-        Shortcut::BlueLightDown,
-        Shortcut::BlueLightUp,
         Shortcut::ColorCorrection,
         Shortcut::PaletteBack,
         Shortcut::PaletteNext,
-        Shortcut::ShaderNext,
-        Shortcut::ShaderBack,
         Shortcut::FastForward,
         Shortcut::FastForwardToggle,
         Shortcut::Rewind,
@@ -361,13 +353,9 @@ impl Shortcut {
             Shortcut::Screenshot => "Screenshot",
             Shortcut::BrightnessUp => "Brightness Up",
             Shortcut::BrightnessDown => "Brightness Down",
-            Shortcut::BlueLightDown => "Blue Light Down",
-            Shortcut::BlueLightUp => "Blue Light Up",
             Shortcut::ColorCorrection => "Color Correction",
             Shortcut::PaletteBack => "Palette Back",
             Shortcut::PaletteNext => "Palette Next",
-            Shortcut::ShaderNext => "Shader Next",
-            Shortcut::ShaderBack => "Shader Back",
             Shortcut::FastForward => "Fast Forward",
             Shortcut::FastForwardToggle => "FF Toggle",
             Shortcut::Rewind => "Rewind",
@@ -385,13 +373,9 @@ impl Shortcut {
             Shortcut::Screenshot => "screenshot",
             Shortcut::BrightnessUp => "brightness_up",
             Shortcut::BrightnessDown => "brightness_down",
-            Shortcut::BlueLightDown => "blue_light_down",
-            Shortcut::BlueLightUp => "blue_light_up",
             Shortcut::ColorCorrection => "color_correction",
             Shortcut::PaletteBack => "palette_back",
             Shortcut::PaletteNext => "palette_next",
-            Shortcut::ShaderNext => "shader_next",
-            Shortcut::ShaderBack => "shader_back",
             Shortcut::FastForward => "fast_forward",
             Shortcut::FastForwardToggle => "fast_forward_toggle",
             Shortcut::Rewind => "rewind",
@@ -410,13 +394,9 @@ impl Shortcut {
             Shortcut::Screenshot => select(Device::X),
             Shortcut::BrightnessUp => select(Device::Up),
             Shortcut::BrightnessDown => select(Device::Down),
-            Shortcut::BlueLightDown => select(Device::Left),
-            Shortcut::BlueLightUp => select(Device::Right),
             Shortcut::ColorCorrection => select(Device::Y),
             Shortcut::PaletteBack => select(Device::L2),
             Shortcut::PaletteNext => select(Device::R2),
-            Shortcut::ShaderNext => select(Device::A),
-            Shortcut::ShaderBack => select(Device::B),
             Shortcut::FastForward => Binding::plain(Device::R2),
             Shortcut::FastForwardToggle => None,
             Shortcut::Rewind => Binding::plain(Device::L2),
@@ -476,7 +456,7 @@ impl Controls {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 19],
+    keys: [Option<Binding>; 15],
 }
 
 impl Default for ShortcutKeys {

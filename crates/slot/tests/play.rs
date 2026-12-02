@@ -8,7 +8,7 @@ use slot::app::Phase;
 use slot::persist;
 use slot::session::Session;
 use slot_input::{Action, Btn, RawEvent};
-use slot_store::{write_slot_state, Core, Platform, SlotState, StateRing};
+use slot_store::{Core, Platform, StateRing};
 
 #[test]
 fn a_tap_resumes_and_a_hold_starts_clean() {
@@ -31,33 +31,6 @@ fn a_tap_resumes_and_a_hold_starts_clean() {
     hold.apply_at(Action::GbaDown(Btn::A), 0);
     hold.tick_ms(500);
     assert!(hold.starting_clean(), "holding A still resumed");
-}
-
-#[test]
-fn resume_on_insert_alone_decides_whether_a_tap_resumes() {
-    for (resume_insert, resume_power_on) in
-        [(true, true), (true, false), (false, true), (false, false)]
-    {
-        let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-        StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald")
-            .write_resume(&[7u8; 64])
-            .unwrap();
-        let s = SlotState {
-            clock_set: true,
-            resume_insert,
-            resume_power_on,
-            ..SlotState::default()
-        };
-        write_slot_state(d.path(), &s).unwrap();
-        let mut a = boot(d.path());
-        a.apply_at(Action::GbaDown(Btn::A), 0);
-        a.apply_at(Action::GbaUp(Btn::A), 120);
-        assert_eq!(
-            a.starting_clean(),
-            !resume_insert,
-            "resume_insert {resume_insert} resume_power_on {resume_power_on}"
-        );
-    }
 }
 
 #[test]

@@ -14,6 +14,13 @@ pub fn png_size(path: &Path) -> Option<(u32, u32)> {
     Some((info.width, info.height))
 }
 
+pub fn overlay_file(root: &Path, platform: Platform) -> Option<std::path::PathBuf> {
+    let path = root
+        .join(OVERLAYS)
+        .join(format!("{}.png", platform.hardware().dir_name()));
+    path.is_file().then_some(path)
+}
+
 pub fn folder(root: &Path, platform: Platform) -> std::path::PathBuf {
     root.join(OVERLAYS).join(platform.hardware().dir_name())
 }

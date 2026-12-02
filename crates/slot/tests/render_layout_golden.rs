@@ -12,11 +12,11 @@ use slot::video_mode::{write_video_mode, VideoMode};
 use slot_gfx::{Compositor, Draw, HeadlessSurface, SRC_H, SRC_W};
 use slot_input::{Action, Btn, InputSource, Millis, RawEvent};
 use slot_power::SimPlatform;
-use slot_store::{read_slot_state, write_slot_state, BezelPick, Platform, Scale, Stretch};
+use slot_store::{read_slot_state, write_slot_state, Platform};
 use slot_ui::default_game_bezel_face;
 
 const FIXTURE: &str = "tests/fixtures/layout_golden.txt";
-const PANELS: [(u32, u32); 2] = [(720, 480), (640, 480)];
+const PANELS: [(u32, u32); 2] = [(720, 480), (960, 640)];
 const DT: f32 = 1.0 / 60.0;
 
 struct Script(VecDeque<Vec<RawEvent>>);
@@ -53,8 +53,8 @@ impl Clock {
 
 #[derive(Clone, Copy)]
 enum Card {
-    Gba(Scale),
-    Gb(VideoMode, Scale, Stretch),
+    Gba,
+    Gb(VideoMode),
 }
 
 enum Scene {
@@ -76,30 +76,9 @@ fn scenes() -> Vec<Scene> {
         Ui("shelf", &[]),
         Ui("quick-menu", &[Btn::Menu, Btn::Down]),
         Ui("settings-long-list", &[Btn::Menu, Btn::A]),
-        Game("gba-sp-frame", Card::Gba(Scale::SpFrame)),
-        Game("gba-integer", Card::Gba(Scale::Integer)),
-        Game("gba-fit", Card::Gba(Scale::Fit)),
-        Game("gba-fullscreen", Card::Gba(Scale::FullScreen)),
-        Game(
-            "gb-actual-sp-frame",
-            Card::Gb(VideoMode::Actual, Scale::SpFrame, Stretch::Classic),
-        ),
-        Game(
-            "gb-actual-integer",
-            Card::Gb(VideoMode::Actual, Scale::Integer, Stretch::Classic),
-        ),
-        Game(
-            "gb-actual-fit",
-            Card::Gb(VideoMode::Actual, Scale::Fit, Stretch::Classic),
-        ),
-        Game(
-            "gb-stretch-classic",
-            Card::Gb(VideoMode::Stretch, Scale::SpFrame, Stretch::Classic),
-        ),
-        Game(
-            "gb-stretch-fullscreen",
-            Card::Gb(VideoMode::Stretch, Scale::SpFrame, Stretch::FullScreen),
-        ),
+        Game("gba-sp-frame", Card::Gba),
+        Game("gb-actual-sp-frame", Card::Gb(VideoMode::Actual)),
+        Game("gb-stretch-fullscreen", Card::Gb(VideoMode::Stretch)),
     ]
 }
 
@@ -107,22 +86,16 @@ fn prepare(root: &Path, card: Card) {
     clocked(root);
     let mut s = read_slot_state(root);
     s.wallpaper = slot_store::WallpaperPick::None;
-    s.bezel_gba = BezelPick::Default;
-    s.bezel_gb = BezelPick::Default;
     match card {
-        Card::Gba(scale) => s.scale_gba = scale,
-        Card::Gb(mode, scale, stretch) => {
-            s.scale_gb = scale;
-            s.stretch_gb = stretch;
-            write_video_mode(root, "Tetris", mode).expect("write video mode");
-        }
+        Card::Gba => {}
+        Card::Gb(mode) => write_video_mode(root, "Tetris", mode).expect("write video mode"),
     }
     write_slot_state(root, &s).expect("write slot.state");
 }
 
 fn render_ui(c: &mut Compositor, taps: &[Btn], panel: (u32, u32)) -> Vec<u8> {
     let d = tmp_root_with_carts(&["Emerald", "Zzz"]);
-    prepare(d.path(), Card::Gba(Scale::SpFrame));
+    prepare(d.path(), Card::Gba);
     let mut f = Frontend::boot(Box::new(
         SimPlatform::at(d.path().to_path_buf()).stopped_at(1_793_000_000),
     ));
@@ -142,7 +115,7 @@ fn render_ui(c: &mut Compositor, taps: &[Btn], panel: (u32, u32)) -> Vec<u8> {
 
 fn render_game(c: &mut Compositor, card: Card, panel: (u32, u32)) -> Vec<u8> {
     let d = match card {
-        Card::Gba(_) => tmp_root_with_carts(&["Emerald", "Zzz"]),
+        Card::Gba => tmp_root_with_carts(&["Emerald", "Zzz"]),
         Card::Gb(..) => tmp_root_with_gb_carts(&["Tetris", "Zzz"]),
     };
     prepare(d.path(), card);

@@ -69,3 +69,28 @@ fn a_volume_setter_receives_the_level() {
     p.set_volume(40);
     assert_eq!(*got.lock().unwrap(), vec![40]);
 }
+
+#[test]
+fn the_online_check_is_asked_at_most_once_a_second() {
+    let root = tempfile::tempdir().unwrap();
+    let sysfs = tempfile::tempdir().unwrap();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let p = AndroidPlatform::new(root.path().to_path_buf(), sysfs.path().to_path_buf())
+        .with_online(Box::new(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            true
+        }));
+    for _ in 0..50 {
+        assert_eq!(p.online(), Some(true));
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[test]
+fn without_a_check_android_leaves_it_to_slot() {
+    let root = tempfile::tempdir().unwrap();
+    let sysfs = tempfile::tempdir().unwrap();
+    let p = AndroidPlatform::new(root.path().to_path_buf(), sysfs.path().to_path_buf());
+    assert_eq!(p.online(), None);
+}

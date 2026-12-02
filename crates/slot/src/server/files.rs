@@ -10,7 +10,7 @@ use super::{Body, Reply, Request};
 const RESOURCES: [(&str, &str); 7] = [
     ("roms", "Games"),
     ("art", "Labels"),
-    ("overlays", "Bezels"),
+    ("overlays", "Overlays"),
     ("saves", "Saves"),
     ("bios", "BIOS"),
     ("wallpapers", "Wallpapers"),

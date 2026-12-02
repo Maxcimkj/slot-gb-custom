@@ -9,17 +9,16 @@ use slot_input::{InputSource, Millis};
 use slot_power::{Platform, Power};
 use slot_store::{format_stamp, BezelPick, Platform as Console};
 use slot_ui::{
-    badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
-    chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
-    footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
-    menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
-    quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
-    repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
-    socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
-    update_legends, wallpaper_face, word_ink, BezelArt, CartFace, GbShell, Icon, LinkBadge,
-    PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
-    UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    badge_face, bare_board_face, cart_shadow, chip_face, chip_face_text, chip_shadow_face,
+    core_button_legends, date_time_text, default_game_bezel_face, delete_legends, footer_ink,
+    gb_cart_shadow, hint_face, icon_face, link_button_legends, menu_detail_face, menu_face, padded,
+    photo_face, prompt_legends, quick_description_face, quick_label_face, quick_legend_faces,
+    quick_placeholder_face, quick_pointer_face, quick_value_face, quick_warning_value_face,
+    rebuild_count_face, rebuild_title_face, repair_legends, slot_back, slot_back_light, slot_front,
+    slot_front_light, socket_face, socket_face_text, sticker_face, time_text, title_face,
+    toast_face, update_cart_face, update_legends, wallpaper_face, word_ink, BezelArt, CartFace,
+    GbShell, Icon, LinkBadge, PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen,
+    StickerFields, Toast, UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -76,7 +75,6 @@ pub struct Frontend {
     quick_clock: QuickClock,
     quick_network: QuickClock,
     quick_romm: [QuickClock; 4],
-    quick_kid_shelf: QuickClock,
     quick_nickname: QuickClock,
     invite: InviteSync,
     networks: crate::network_faces::NetworkSync,
@@ -127,8 +125,6 @@ type BezelImage = (Console, BezelPick, Option<BezelArt>, (u32, u32));
 struct BezelSync {
     tex: Option<TexId>,
     image: Option<BezelImage>,
-    labels: [String; 3],
-    faces: [(Option<TexId>, Option<TexId>); 3],
 }
 
 #[derive(Default)]
@@ -526,8 +522,6 @@ struct Clocks {
     battery_tex: Option<TexId>,
     platform: String,
     platform_tex: Option<TexId>,
-    title: String,
-    title_tex: Option<TexId>,
     ink: [u8; 3],
 }
 
@@ -659,7 +653,6 @@ impl Frontend {
             quick_clock: QuickClock::default(),
             quick_network: QuickClock::default(),
             quick_romm: Default::default(),
-            quick_kid_shelf: Default::default(),
             quick_nickname: Default::default(),
             invite: Default::default(),
             networks: Default::default(),
@@ -850,11 +843,6 @@ impl Frontend {
             })
         });
         self.session.app_mut().set_wifi_faces(wifi);
-        let kid = [false, true].map(|light| {
-            let f = icon_face(Icon::Kid, slot_ui::KID_ICON_PX, footer_ink(light));
-            (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
-        });
-        self.session.app_mut().set_kid_icon_faces(kid);
         self.look = Some(ShelfLook {
             slot,
             ds_slot,
@@ -1015,7 +1003,6 @@ impl Frontend {
         let repair = faces.repair.into_iter().map(&mut up).collect();
         let reset = faces.reset.into_iter().map(&mut up).collect();
         let delete = faces.delete.into_iter().map(&mut up).collect();
-        let kid = faces.kid.into_iter().map(&mut up).collect();
         let delete_shot = faces.delete_shot.into_iter().map(&mut up).collect();
         let labels = faces
             .quick_labels
@@ -1077,7 +1064,6 @@ impl Frontend {
             app.set_update_legends(update);
         }
         app.set_reset_faces(reset);
-        app.set_kid_faces(kid);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
         app.set_quick_menu_faces(QuickMenuFaces {
@@ -1100,25 +1086,8 @@ impl Frontend {
         app.set_toast_faces(toasts);
     }
 
-    pub fn upload_bezel(&mut self, compositor: &mut Compositor, panel: (u32, u32)) {
+    pub fn upload_bezel(&mut self, _compositor: &mut Compositor, panel: (u32, u32)) {
         self.session.app_mut().set_panel(panel);
-        if !slot_gfx::framed(panel) {
-            return;
-        }
-        let Some(path) = self
-            .session
-            .app()
-            .root()
-            .and_then(|root| crate::bezel::pick(root, panel))
-        else {
-            return;
-        };
-        let (w, h) = self.session.app().game_bezel_size();
-        if let Some(rgba) = bezel_face(&path, w, h) {
-            let tex = compositor.create_texture(w, h, &rgba);
-            self.session.app_mut().set_sp_strip(Some(tex));
-            eprintln!("slot: bezel {}", path.display());
-        }
     }
 
     pub fn render(&mut self, compositor: &mut Compositor, window: (u32, u32)) {
@@ -1250,10 +1219,7 @@ impl Frontend {
     }
 
     fn prepare(&mut self, compositor: &mut Compositor) -> bool {
-        compositor.set_blue_light(self.session.app().blue_light());
         compositor.set_dim(self.session.app().dim());
-        compositor.set_saturation(self.session.app().saturation());
-        compositor.set_contrast(self.session.app().contrast());
         compositor.set_picture(self.session.app().picture_rect());
         compositor.set_screen_effect(self.session.app().screen_effect());
         compositor.set_lcd(self.session.app().lcd());
@@ -1308,18 +1274,12 @@ impl Frontend {
             self.wallpaper.label.clear();
             self.wallpaper.shelf_asked.clear();
             self.game_bezel.image = None;
-            self.game_bezel.labels = Default::default();
             self.overlay.want = None;
             self.overlay.labels = Default::default();
         }
         sync_quick_clock(self.session.app_mut(), compositor, &mut self.quick_clock);
         sync_quick_network(self.session.app_mut(), compositor, &mut self.quick_network);
         sync_quick_romm(self.session.app_mut(), compositor, &mut self.quick_romm);
-        sync_quick_kid_shelf(
-            self.session.app_mut(),
-            compositor,
-            &mut self.quick_kid_shelf,
-        );
         sync_quick_nickname(self.session.app_mut(), compositor, &mut self.quick_nickname);
         sync_invite(self.session.app_mut(), compositor, &mut self.invite);
         self.networks.sync(self.session.app_mut(), compositor);
@@ -1334,7 +1294,6 @@ impl Frontend {
             &mut self.overlay,
             self.ds.showing_top(),
         );
-        compositor.set_sp_frame(self.session.app().picture_on_top());
         sync_core_picker(
             self.session.app_mut(),
             compositor,
@@ -1693,7 +1652,6 @@ struct UiFaces {
     toasts: Vec<CartFace>,
     repair: Vec<UndoFace>,
     reset: Vec<UndoFace>,
-    kid: Vec<UndoFace>,
     delete: Vec<UndoFace>,
     delete_shot: Vec<UndoFace>,
     update_legends: [UndoFace; 3],
@@ -1796,17 +1754,6 @@ impl UiFaces {
                     menu_detail_face("It cannot be brought back."),
                     keep,
                     delete,
-                ]
-            },
-            kid: {
-                let [cancel, on] = prompt_legends(footer_ink(false), "Cancel", "Turn On");
-                vec![
-                    menu_face("Turn on Kid Mode?"),
-                    menu_detail_face("Settings and editing lock."),
-                    menu_detail_face("To unlock, hold START, SELECT, L2 and R2"),
-                    menu_detail_face("while turning on."),
-                    cancel,
-                    on,
                 ]
             },
             delete_shot: {
@@ -2122,18 +2069,6 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.set_shelf_platform_face(id, w);
         }
     }
-    let title_shown = app.title_text().unwrap_or_default();
-    if title_shown != clocks.title {
-        clocks.title = title_shown.clone();
-        if title_shown.is_empty() {
-            app.clear_shelf_title();
-        } else {
-            let face = slot_ui::title_line_face(&title_shown);
-            let w = face.w;
-            let id = upload(compositor, &mut clocks.title_tex, face);
-            app.set_shelf_title_face(id, w);
-        }
-    }
     let battery_shown = app
         .battery()
         .map(|b| format!("{}%", b.percent))
@@ -2165,24 +2100,11 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
     let shown = (platform, pick, art, (w, h));
     if state.image.as_ref() != Some(&shown) {
         let rgba = match &shown.1 {
-            BezelPick::None | BezelPick::Ags102 => None,
+            BezelPick::None => None,
             BezelPick::Default => shown
                 .2
                 .and_then(|kind| default_game_bezel_face(platform == Console::Gbc, kind, w, h)),
-            BezelPick::File(name) => app
-                .root()
-                .map(|root| {
-                    root.join(crate::bezel::GAME_BEZELS)
-                        .join(platform.dir_name())
-                        .join(name)
-                })
-                .and_then(|path| game_bezel_face(&path, w, h)),
         };
-        app.set_bezel_column(
-            rgba.as_deref()
-                .map(|rgba| slot_gfx::bezel_column(rgba, (w, h)))
-                .unwrap_or_default(),
-        );
         let tex = rgba.map(|rgba| match state.tex {
             Some(id) => {
                 compositor.update_texture(id, w, h, &rgba);
@@ -2197,31 +2119,6 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
         app.set_game_bezel(tex);
         state.image = Some(shown);
     }
-    if app.quick_menu().is_none() && app.in_game_menu().is_none() {
-        return;
-    }
-    for (at, platform) in [Console::Gba, Console::Gb, Console::Gbc]
-        .into_iter()
-        .enumerate()
-    {
-        let label = app.resolved_bezel(platform).label();
-        if state.labels[at] == label {
-            continue;
-        }
-        let (dim, lit) = (
-            quick_value_face(&label, false),
-            quick_value_face(&label, true),
-        );
-        let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-        let dim = upload(compositor, &mut state.faces[at].0, dim);
-        let lit = upload(compositor, &mut state.faces[at].1, lit);
-        app.set_quick_bezel_faces(
-            platform,
-            (dim, dim_size.0, dim_size.1),
-            (lit, lit_size.0, lit_size.1),
-        );
-        state.labels[at] = label;
-    }
 }
 
 fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlaySync, ds_top: bool) {
@@ -2233,7 +2130,10 @@ fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlayS
         state.serial += 1;
         let dir = app
             .root()
-            .map(|root| crate::overlay::folder(root, platform));
+            .map(|root| match crate::overlay::two_screens(platform) {
+                true => crate::overlay::folder(root, platform),
+                false => root.join(crate::overlay::OVERLAYS),
+            });
         match (entry, dir) {
             (Some(e), Some(dir)) => {
                 let path = |name: &Option<String>| name.as_ref().map(|n| dir.join(n));
@@ -2554,25 +2454,6 @@ fn sync_quick_network(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     state.shown = text;
 }
 
-fn sync_quick_kid_shelf(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
-    if app.quick_menu().is_none() {
-        return;
-    }
-    let text = app.kid_shelf_text();
-    if text == state.shown {
-        return;
-    }
-    let (dim, lit) = (
-        quick_value_face(&text, false),
-        quick_value_face(&text, true),
-    );
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_kid_shelf_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
-    state.shown = text;
-}
-
 fn sync_quick_nickname(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
     if app.quick_menu().is_none() {
         return;
@@ -2805,6 +2686,10 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         version: build.version,
         baseos: baseos.as_deref(),
         model: &model,
+        maker: match app.on_android() {
+            true => slot_ui::Maker::Konkr,
+            false => slot_ui::Maker::Anbernic,
+        },
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
         Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
@@ -2988,9 +2873,10 @@ mod tests {
 
     #[test]
     fn toggling_stretch_does_not_change_the_bezel_key() {
-        let card = BezelPick::File("Pocket.png".into());
-        assert_eq!(bezel_key(&card, Some(BezelArt::Default), None), None);
-        assert_eq!(bezel_key(&card, None, None), None);
+        assert_eq!(
+            bezel_key(&BezelPick::None, Some(BezelArt::Default), None),
+            None
+        );
         assert_eq!(
             bezel_key(&BezelPick::Default, None, Some(BezelArt::Default)),
             Some(BezelArt::Default)

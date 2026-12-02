@@ -1,0 +1,94 @@
+mod common;
+
+use common::{tmp_root_with_carts, tmp_root_with_gb_carts, StubSnapshot};
+use slot::app::{App, Phase};
+use slot::video_mode::VideoMode;
+use slot_gfx::ScreenEffect;
+use slot_store::{write_slot_state, Platform, Shader, SlotState};
+use slot_ui::QuickRow;
+use tempfile::TempDir;
+
+const GB_CROP: [f32; 4] = [40.0 / 240.0, 8.0 / 160.0, 160.0 / 240.0, 144.0 / 160.0];
+
+fn playing(platform: Platform, state: SlotState) -> (TempDir, App) {
+    let d = match platform {
+        Platform::Gb => tmp_root_with_gb_carts(&["Game", "Zzz"]),
+        _ => tmp_root_with_carts(&["Game", "Zzz"]),
+    };
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            cart: Some("Game".into()),
+            cart_platform: Some(platform),
+            clock_set: true,
+            ..state
+        },
+    )
+    .unwrap();
+    let mut a = App::boot(d.path());
+    a.set_panel((720, 480));
+    a.set_snapshot(StubSnapshot::boxed());
+    a.on_core_ready();
+    for _ in 0..120 {
+        a.update(1.0 / 60.0);
+    }
+    assert!(
+        matches!(a.phase(), Phase::Playing { .. }),
+        "{:?}",
+        a.phase()
+    );
+    (d, a)
+}
+
+fn shown(a: &App, page: &[QuickRow]) -> Vec<QuickRow> {
+    let hidden = a.hidden_rows();
+    page.iter()
+        .copied()
+        .filter(|r| !hidden.contains(r))
+        .collect()
+}
+
+#[test]
+fn a_saved_shader_is_ignored() {
+    let (_d, a) = playing(
+        Platform::Gba,
+        SlotState {
+            shader_gba: Shader::Dot,
+            ..SlotState::default()
+        },
+    );
+    assert_eq!(a.screen_effect(), ScreenEffect::Grid);
+    let (_d, a) = playing(
+        Platform::Gb,
+        SlotState {
+            shader_gb: Shader::Off,
+            ..SlotState::default()
+        },
+    );
+    assert_eq!(a.screen_effect(), ScreenEffect::Simpletex);
+}
+
+#[test]
+fn the_screen_pages_hold_only_what_stays() {
+    let (_d, a) = playing(Platform::Gba, SlotState::default());
+    assert_eq!(shown(&a, &QuickRow::SCREEN_GENERAL), [QuickRow::Brightness]);
+    assert_eq!(
+        shown(&a, &QuickRow::SCREEN_GBA),
+        [QuickRow::GbaColourCorrection]
+    );
+    assert_eq!(
+        shown(&a, &QuickRow::SCREEN_GBC),
+        [QuickRow::GbcColourCorrection]
+    );
+    assert_eq!(
+        shown(&a, &QuickRow::SCREEN_GB),
+        [QuickRow::GbColourCorrection, QuickRow::GbPalette]
+    );
+}
+
+#[test]
+fn gb_stretch_is_full_screen() {
+    let (_d, mut a) = playing(Platform::Gb, SlotState::default());
+    a.set_video_mode(VideoMode::Stretch);
+    assert_eq!(a.source_rect(), GB_CROP);
+}

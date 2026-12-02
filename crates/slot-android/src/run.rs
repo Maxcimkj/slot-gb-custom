@@ -185,12 +185,37 @@ fn android_main(app: AndroidApp) {
     };
     let window = surface.window_size();
     eprintln!("slot: panel {}x{}", window.0, window.1);
+    if !slot::unsupported::supported_panel(window) {
+        eprintln!("slot: panel {}x{} is not supported", window.0, window.1);
+        let tex = slot::unsupported::message_texture(&mut compositor);
+        loop {
+            if surface.attached() {
+                slot::unsupported::draw_face(&mut compositor, window, tex);
+                let _ = surface.swap();
+            }
+            for step in poll_steps(&app, Duration::from_millis(500)) {
+                match step {
+                    Step::Quit => return,
+                    Step::Detach => surface.detach(),
+                    Step::Attach => {
+                        if let Some(Err(e)) = window_ptr(&app).map(|w| surface.attach(w)) {
+                            eprintln!("slot: {e}");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
     let mut platform = AndroidPlatform::new(root.clone(), PathBuf::from(SYSFS));
     if let Some(reader) = access::battery_reader(&app) {
         platform = platform.with_battery(reader);
     }
     if let Some(setter) = access::volume_setter(&app) {
         platform = platform.with_volume(setter);
+    }
+    if let Some(check) = access::online_check(&app) {
+        platform = platform.with_online(check);
     }
     let sink = slot::audio::opened_sink();
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);

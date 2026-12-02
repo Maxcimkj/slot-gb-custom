@@ -4,10 +4,6 @@ use slot_store::{Core, Platform};
 
 pub const DIRS: &[&str] = &[
     "BIOS",
-    "Bezels",
-    "Bezels/GBA",
-    "Bezels/GB",
-    "Bezels/GBC",
     "Cache",
     "Cache/romm",
     "Config",
@@ -32,9 +28,6 @@ pub const DIRS: &[&str] = &[
     "Labels/NDS",
     "Logs",
     "Overlays",
-    "Overlays/GBA",
-    "Overlays/GB",
-    "Overlays/GBC",
     #[cfg(feature = "nds")]
     "Overlays/NDS",
     "Saves",

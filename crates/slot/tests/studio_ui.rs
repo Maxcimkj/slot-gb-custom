@@ -548,7 +548,7 @@ fn shortcuts_fire_in_the_studio() {
     a.apply(Action::SelectTap);
     let t = a.now();
     a.tick_ms(t + 400);
-    let (level, blue) = (a.brightness(), a.blue_light());
+    let level = a.brightness();
     let count = |a: &slot::app::App| {
         let mut out = Vec::new();
         a.draw(&mut out);
@@ -556,9 +556,7 @@ fn shortcuts_fire_in_the_studio() {
     };
     let before = count(&a);
     a.apply(Action::BrightnessUp);
-    a.apply(Action::BlueLightUp);
     assert_ne!(a.brightness(), level);
-    assert_ne!(a.blue_light(), blue);
     assert!(a.studio().is_some());
     assert!(count(&a) > before, "no HUD over the studio");
 }

@@ -111,37 +111,6 @@ fn an_unchanged_battery_save_is_not_rewritten() {
 }
 
 #[test]
-fn eject_preserves_the_levels() {
-    let d = tmp_root_with_carts(&["Emerald"]);
-    write_slot_state(
-        d.path(),
-        &SlotState {
-            cart: Some("Emerald".into()),
-            brightness: 2,
-            blue_light: 7,
-            volume: 35,
-            muted: true,
-            clock_set: true,
-            ..SlotState::default()
-        },
-    )
-    .unwrap();
-    eject(
-        d.path(),
-        Platform::Gba,
-        Core::Mgba,
-        "Emerald",
-        Some(&[0u8; 8]),
-        None,
-        &read_slot_state(d.path()),
-    )
-    .unwrap();
-    let s = read_slot_state(d.path());
-    assert_eq!((s.brightness, s.blue_light, s.volume), (2, 7, 35));
-    assert!(s.muted, "the cart came out and the sound came back");
-}
-
-#[test]
 fn ejecting_a_playing_cart_is_durable_before_the_cart_is_out() {
     let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
     let mut a = app_playing_in(d.path(), "Emerald");
@@ -374,8 +343,6 @@ fn an_eject_saves_the_state_with_both_resume_rows_off() {
     write_slot_state(
         d.path(),
         &SlotState {
-            resume_insert: false,
-            resume_power_on: false,
             ..seated("Emerald")
         },
     )
@@ -413,4 +380,34 @@ fn an_eject_is_on_the_card_once_saves_settle() {
         1024
     );
     assert_eq!(read_slot_state(d.path()).cart, None);
+}
+
+#[test]
+fn eject_preserves_the_levels() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            cart: Some("Emerald".into()),
+            brightness: 2,
+            volume: 35,
+            muted: true,
+            clock_set: true,
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    eject(
+        d.path(),
+        Platform::Gba,
+        Core::Mgba,
+        "Emerald",
+        Some(&[0u8; 8]),
+        None,
+        &read_slot_state(d.path()),
+    )
+    .unwrap();
+    let s = read_slot_state(d.path());
+    assert_eq!((s.brightness, s.volume), (2, 35));
+    assert!(s.muted, "the cart came out and the sound came back");
 }

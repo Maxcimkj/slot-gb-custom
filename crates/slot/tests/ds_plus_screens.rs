@@ -513,10 +513,6 @@ mod rendered {
         r.tap(Btn::Menu);
         r.run_for(0.6);
         let hidden = r.f.app().hidden_rows();
-        for _ in 0..QuickRow::System.position(&hidden) {
-            r.tap(Btn::Down);
-        }
-        r.tap(Btn::A);
         for _ in 0..QuickRow::About.position(&hidden) {
             r.tap(Btn::Down);
         }
@@ -628,14 +624,6 @@ mod rendered {
         for _ in 0..QuickRow::Settings.position(&hidden) {
             r.tap(Btn::Down);
         }
-        r.tap(Btn::A);
-        assert_eq!(r.f.app().in_game_menu(), Some(QuickRow::PlayScreen));
-        let mut list = Vec::new();
-        r.f.app().draw_screen(Screen::Top, &mut list);
-        assert!(
-            list.iter().any(|d| matches!(d, slot_gfx::Draw::Game)) && !dimmed(&list),
-            "no game preview on the Screen row"
-        );
         r.tap(Btn::A);
         assert!(r
             .f

@@ -10,6 +10,7 @@ use slot::frontend::Frontend;
 use slot_gfx::{Compositor, HeadlessSurface, OUT_H, OUT_W};
 use slot_input::{Btn, InputSource, Millis, RawEvent};
 use slot_power::SimPlatform;
+#[cfg(feature = "nds")]
 use slot_ui::{quick_row_top, QuickRow, MOUTH_H};
 
 struct Script(VecDeque<Vec<RawEvent>>);
@@ -61,6 +62,7 @@ fn bright(p: [u8; 3]) -> u32 {
     p.iter().map(|&c| u32::from(c)).sum()
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn the_in_game_menu_darkens_the_game_and_screen_leaves_it_bare() {
     let Ok(surface) = HeadlessSurface::new() else {
@@ -86,12 +88,12 @@ fn the_in_game_menu_darkens_the_game_and_screen_leaves_it_bare() {
         tap(&mut f, &mut input, btn);
     }
     run_for(&mut f, &mut input, 0.3);
-    assert_eq!(f.app().in_game_menu(), Some(QuickRow::Shader));
+    assert_eq!(f.app().in_game_menu(), Some(QuickRow::ColourCorrection));
     let screen = composed(&mut f, &mut c, "screen");
 
     let panel = quick_row_top(
         slot_ui::Canvas::FRAMED,
-        QuickRow::Shader,
+        QuickRow::ColourCorrection,
         &f.app().in_game_hidden(),
     ) as usize
         - 16;
@@ -135,7 +137,7 @@ fn the_in_game_menu_darkens_the_game_and_screen_leaves_it_bare() {
 
     let row = quick_row_top(
         slot_ui::Canvas::FRAMED,
-        QuickRow::Shader,
+        QuickRow::ColourCorrection,
         &f.app().in_game_hidden(),
     ) as usize;
     let ink = (row..row + 40)
@@ -157,57 +159,6 @@ fn the_in_game_menu_darkens_the_game_and_screen_leaves_it_bare() {
         below <= above,
         "the panel is not darker than the game above it: {below} under, {above} over"
     );
-}
-
-#[test]
-fn the_brightness_rows_render_on_the_screen_page() {
-    let Ok(surface) = HeadlessSurface::new() else {
-        return;
-    };
-    let Ok(mut c) = Compositor::new(&surface) else {
-        return;
-    };
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
-    clocked(d.path());
-    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
-    f.upload_faces(&mut c);
-    let mut input = Script(VecDeque::new());
-    tap(&mut f, &mut input, Btn::A);
-    run_for(&mut f, &mut input, 4.0);
-    tap(&mut f, &mut input, Btn::Menu);
-    run_for(&mut f, &mut input, 0.5);
-    for btn in [Btn::Down, Btn::A, Btn::A] {
-        tap(&mut f, &mut input, btn);
-    }
-    while f.app().in_game_menu() != Some(QuickRow::PlayBrightness) {
-        tap(&mut f, &mut input, Btn::Down);
-    }
-    run_for(&mut f, &mut input, 0.3);
-    let hidden = f.app().in_game_hidden();
-    for row in [
-        QuickRow::PlayBrightness,
-        QuickRow::PlayBlueLight,
-        QuickRow::PlaySaturation,
-        QuickRow::PlayContrast,
-    ] {
-        if f.app().in_game_menu() != Some(row) {
-            tap(&mut f, &mut input, Btn::Down);
-            run_for(&mut f, &mut input, 0.2);
-        }
-        assert_eq!(f.app().in_game_menu(), Some(row));
-        let px = composed(&mut f, &mut c, &format!("screen-{row:?}"));
-        let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &hidden) as usize;
-        let value = (top..top + 40)
-            .flat_map(|y| (360..OUT_W as usize - 24).map(move |x| (x, y)))
-            .filter(|&(x, y)| bright(at(&px, x, y)) > 600)
-            .map(|(x, _)| x)
-            .max()
-            .expect("a row with no value");
-        assert!(
-            (679..=688).contains(&value),
-            "{row:?}'s value ends at x {value}"
-        );
-    }
 }
 
 #[test]
@@ -261,8 +212,9 @@ fn deleting_a_state_asks_with_b_to_keep_and_x_to_delete() {
     );
 }
 
+#[cfg(feature = "nds")]
 #[test]
-fn the_controls_page_renders() {
+fn the_brightness_rows_render_on_the_screen_page() {
     let Ok(surface) = HeadlessSurface::new() else {
         return;
     };
@@ -278,44 +230,68 @@ fn the_controls_page_renders() {
     run_for(&mut f, &mut input, 4.0);
     tap(&mut f, &mut input, Btn::Menu);
     run_for(&mut f, &mut input, 0.5);
-    common::reach(
-        &mut f,
-        QuickRow::Settings,
-        |f| f.app().in_game_menu(),
-        |f| tap(f, &mut input, Btn::Down),
-    );
-    tap(&mut f, &mut input, Btn::A);
-    common::reach(
-        &mut f,
-        QuickRow::PlayControls,
-        |f| f.app().in_game_menu(),
-        |f| tap(f, &mut input, Btn::Down),
-    );
-    tap(&mut f, &mut input, Btn::A);
+    for btn in [Btn::Down, Btn::A, Btn::A] {
+        tap(&mut f, &mut input, btn);
+    }
+    while f.app().in_game_menu() != Some(QuickRow::PlayBrightness) {
+        tap(&mut f, &mut input, Btn::Down);
+    }
     run_for(&mut f, &mut input, 0.3);
-    assert_eq!(f.app().in_game_menu(), Some(QuickRow::GameUp));
-    composed(&mut f, &mut c, "controls");
-    common::reach(
-        &mut f,
-        QuickRow::GameStart,
-        |f| f.app().in_game_menu(),
-        |f| tap(f, &mut input, Btn::Down),
-    );
-    run_for(&mut f, &mut input, 0.2);
-    assert_eq!(f.app().in_game_menu(), Some(QuickRow::GameStart));
-    composed(&mut f, &mut c, "controls-scrolled");
+    let hidden = f.app().in_game_hidden();
+    {
+        let row = QuickRow::PlayBrightness;
+        assert_eq!(f.app().in_game_menu(), Some(row));
+        let px = composed(&mut f, &mut c, &format!("screen-{row:?}"));
+        let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &hidden) as usize;
+        let value = (top..top + 40)
+            .flat_map(|y| (360..OUT_W as usize - 24).map(move |x| (x, y)))
+            .filter(|&(x, y)| bright(at(&px, x, y)) > 600)
+            .map(|(x, _)| x)
+            .max()
+            .expect("a row with no value");
+        assert!(
+            (679..=688).contains(&value),
+            "{row:?}'s value ends at x {value}"
+        );
+    }
+}
+
+#[cfg(not(feature = "nds"))]
+fn corner_ink(px: &[u8], xs: std::ops::Range<usize>) -> usize {
+    (6..34)
+        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .filter(|&(x, y)| bright(at(px, x, y)) > 600)
+        .count()
+}
+
+#[cfg(not(feature = "nds"))]
+#[test]
+fn an_empty_menu_peeks_the_clock_and_battery_then_fades() {
+    let Ok(surface) = HeadlessSurface::new() else {
+        return;
+    };
+    let Ok(mut c) = Compositor::new(&surface) else {
+        return;
+    };
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    clocked(d.path());
+    let mut f = Frontend::boot(Box::new(SimPlatform::at(d.path().to_path_buf())));
+    f.upload_faces(&mut c);
+    let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::A);
-    run_for(&mut f, &mut input, 0.2);
-    assert!(f.app().capturing());
-    composed(&mut f, &mut c, "controls-waiting");
-    input.0.push_back(vec![RawEvent::Down(Btn::Menu)]);
-    f.advance(&mut input);
-    tap(&mut f, &mut input, Btn::X);
-    input.0.push_back(vec![RawEvent::Up(Btn::Menu)]);
-    f.advance(&mut input);
-    run_for(&mut f, &mut input, 0.2);
-    assert!(!f.app().capturing());
-    tap(&mut f, &mut input, Btn::Up);
-    run_for(&mut f, &mut input, 0.2);
-    composed(&mut f, &mut c, "controls-bound");
+    run_for(&mut f, &mut input, 4.0);
+    tap(&mut f, &mut input, Btn::Menu);
+    run_for(&mut f, &mut input, 0.6);
+    assert_eq!(f.app().in_game_menu(), None);
+    let peek = composed(&mut f, &mut c, "peek");
+    run_for(&mut f, &mut input, 1.6);
+    let gone = composed(&mut f, &mut c, "peek-gone");
+    for (side, xs) in [("battery", 8..120), ("clock", 600..712)] {
+        let (shown, after) = (corner_ink(&peek, xs.clone()), corner_ink(&gone, xs));
+        assert!(shown > 20, "no {side} in the peek: {shown} bright pixels");
+        assert!(
+            after * 4 < shown,
+            "the {side} stayed after the peek: {after} of {shown}"
+        );
+    }
 }

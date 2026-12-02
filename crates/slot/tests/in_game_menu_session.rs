@@ -34,6 +34,7 @@ fn session_playing_with(keys: &ShortcutKeys) -> (Session, TempDir, Millis) {
         },
     )
     .expect("write slot.state");
+    common::shot_on_card(d.path(), "Emerald");
     let mut s = Session::boot(d.path().to_path_buf());
     let mut now: Millis = 0;
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -100,6 +101,7 @@ fn the_in_game_menu_pauses_the_game_and_resume_runs_it_again() {
     );
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn colour_correction_changed_behind_the_menu_redraws_the_paused_frame() {
     let (mut s, _d, mut now) = session_playing();
@@ -109,10 +111,21 @@ fn colour_correction_changed_behind_the_menu_redraws_the_paused_frame() {
     );
     open_menu(&mut s, &mut now);
     assert!(runs_at(&mut s, &mut now, Speed::Paused));
-    for btn in [Btn::Down, Btn::A, Btn::A, Btn::Down] {
-        tap(&mut s, &mut now, btn);
+    for (row, then) in [
+        (QuickRow::Settings, true),
+        (QuickRow::ColourCorrection, false),
+    ] {
+        for _ in 0..12 {
+            if s.app().in_game_menu() == Some(row) {
+                break;
+            }
+            tap(&mut s, &mut now, Btn::Down);
+        }
+        assert_eq!(s.app().in_game_menu(), Some(row));
+        if then {
+            tap(&mut s, &mut now, Btn::A);
+        }
     }
-    assert_eq!(s.app().in_game_menu(), Some(QuickRow::ColourCorrection));
     let shown = s.emu().map(|e| e.published_count()).expect("no core");
     tap(&mut s, &mut now, Btn::Right);
     let deadline = Instant::now() + BAIL;
@@ -125,25 +138,6 @@ fn colour_correction_changed_behind_the_menu_redraws_the_paused_frame() {
         std::thread::sleep(Duration::from_millis(1));
     }
     assert_eq!(s.observed_speed(), Some(Speed::Paused));
-}
-
-#[test]
-fn frame_blending_changed_behind_the_menu_reaches_the_gpu_and_leaves_the_core_paused() {
-    let (mut s, _d, mut now) = session_playing();
-    assert!(
-        runs_at(&mut s, &mut now, Speed::Normal),
-        "the game never ran"
-    );
-    open_menu(&mut s, &mut now);
-    assert!(runs_at(&mut s, &mut now, Speed::Paused));
-    for btn in [Btn::Down, Btn::A, Btn::A, Btn::Down, Btn::Down] {
-        tap(&mut s, &mut now, btn);
-    }
-    assert_eq!(s.app().in_game_menu(), Some(QuickRow::Blending));
-    assert_eq!(s.app().frame_blend(), slot_gfx::FrameBlend::Off);
-    tap(&mut s, &mut now, Btn::Right);
-    assert_eq!(s.app().frame_blend(), slot_gfx::FrameBlend::Mix);
-    assert!(runs_at(&mut s, &mut now, Speed::Paused));
 }
 
 #[test]
