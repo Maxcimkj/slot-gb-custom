@@ -12574,6 +12574,15 @@ impl App {
         }
     }
 
+    pub fn paper_scale(&self) -> f32 {
+        match slot_gfx::fills(self.panel) {
+            true => {
+                slot_gfx::panel_pixels(self.panel).0 as f32 / slot_gfx::Canvas::of(self.panel).w
+            }
+            false => 1.0,
+        }
+    }
+
     fn server_allowed(&self) -> bool {
         self.root.is_some() && self.seated_cart().is_none() && !self.link_active()
     }
@@ -12583,7 +12592,8 @@ impl App {
             return;
         };
         self.persist();
-        self.server = Some(ServerSession::open(root, self.server_net.clone()));
+        let scale = self.paper_scale();
+        self.server = Some(ServerSession::open(root, self.server_net.clone(), scale));
     }
 
     fn server_input(&mut self, action: Action) {

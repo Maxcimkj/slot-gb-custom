@@ -133,7 +133,7 @@ pub use quick_menu::{
     StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
 };
 pub use rebuild::{headline_face, rebuild_count_face, rebuild_title_face, RebuildScreen};
-pub use receipt::{receipt_blank, receipt_face, ReceiptText};
+pub use receipt::{receipt_blank, receipt_blank_at, receipt_face, receipt_face_at, ReceiptText};
 pub use refusal::Refusal;
 pub use shelf::{
     box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, HEART_INK, HEART_SCALE,

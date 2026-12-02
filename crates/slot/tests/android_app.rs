@@ -272,3 +272,13 @@ fn every_row_that_opens_a_page_on_android_has_rows_behind_it() {
         }
     }
 }
+
+#[test]
+fn the_receipt_is_built_at_the_panels_own_pixels() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = App::boot(d.path());
+    a.set_panel((720, 480));
+    assert_eq!(a.paper_scale(), 1.0);
+    a.set_panel((960, 640));
+    assert_eq!(a.paper_scale(), 4.0 / 3.0);
+}

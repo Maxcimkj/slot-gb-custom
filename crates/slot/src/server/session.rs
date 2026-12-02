@@ -192,6 +192,7 @@ pub struct ServerSession {
     serving: Option<Serving>,
     paper: Option<ServerPaper>,
     art: Option<PrintArtWorker>,
+    paper_scale: f32,
     tex: Option<PrintTextures>,
     paper_up: bool,
     scene: Option<PrintScene>,
@@ -204,7 +205,7 @@ pub struct ServerSession {
 }
 
 impl ServerSession {
-    pub fn open(root: PathBuf, net: ServerNet) -> ServerSession {
+    pub fn open(root: PathBuf, net: ServerNet, paper_scale: f32) -> ServerSession {
         let (outbox, rising) = mpsc::channel();
         let card = root.clone();
         let spawned = thread::Builder::new()
@@ -221,6 +222,7 @@ impl ServerSession {
             serving: None,
             paper: None,
             art: None,
+            paper_scale,
             tex: None,
             paper_up: false,
             scene: None,
@@ -277,10 +279,13 @@ impl ServerSession {
             .as_ref()
             .map(|r| shown_address(&r.host(), serving.server.port()));
         if let Some(text) = renamed(paper, host) {
-            self.art = Some(PrintArtWorker::spawn(PaperJob::Code {
-                modules: serving.modules.clone(),
-                text,
-            }));
+            self.art = Some(PrintArtWorker::spawn(
+                PaperJob::Code {
+                    modules: serving.modules.clone(),
+                    text,
+                },
+                self.paper_scale,
+            ));
         }
     }
 
@@ -289,7 +294,7 @@ impl ServerSession {
         self.serving = up.serving;
         self.paper = Some(up.paper);
         if !self.stop_asked {
-            self.art = Some(PrintArtWorker::spawn(up.job));
+            self.art = Some(PrintArtWorker::spawn(up.job, self.paper_scale));
         }
     }
 
