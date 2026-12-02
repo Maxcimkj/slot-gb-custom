@@ -25,8 +25,8 @@ CARTS = {
 
 BADGES = [
     {"name": "release", "case": "all", "cart": "gba", "shell": "#7c5ce0", "caption": "download", "value": "v1.15.3"},
-    {"name": "guide", "case": "all", "cart": "gba", "shell": "#b8202f", "caption": "read the", "value": "guide"},
-    {"name": "discord", "case": "all", "cart": "gba", "shell": "#2f5cc0", "caption": "chat on", "value": "discord"},
+    {"name": "guide", "case": "all", "cart": "gba", "shell": "#b8202f", "caption": "read the", "value": "Guide"},
+    {"name": "discord", "case": "all", "cart": "gba", "shell": "#2f5cc0", "caption": "chat on", "value": "Discord"},
     {"name": "stars", "case": "all", "cart": "gba", "shell": "#f2c230", "caption": "stars", "value": "325"},
     {"name": "downloads", "case": "all", "cart": "gba", "shell": "#1e9c5a", "caption": "downloads", "value": "11.2k"},
 ]
