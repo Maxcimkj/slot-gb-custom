@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: '0 6,18 * * *'
   workflow_dispatch:
+    inputs:
+      stable_tag:
+        description: Release tag to publish as stable for devices that stop at it, empty keeps the live one
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -44,6 +49,7 @@ jobs:
       - name: Publish versions.json
         env:
           GH_TOKEN: ${{ github.token }}
+          STABLE_TAG: ${{ inputs.stable_tag }}
         run: |
           OUT=site/public/versions.json SLOT_REPO="$GITHUB_REPOSITORY" bash .github/scripts/versions.sh
 
