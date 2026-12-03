@@ -98,8 +98,13 @@ fn tmp_root() -> TempDir {
     for sub in slot::root::DIRS {
         std::fs::create_dir(d.path().join(sub)).expect("create content dir");
     }
+    for sub in USED_CARD_DIRS {
+        std::fs::create_dir_all(d.path().join(sub)).expect("create used card dir");
+    }
     d
 }
+
+const USED_CARD_DIRS: [&str; 4] = ["Cache", "Config", "Logs", "States"];
 
 fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
     cart_path(d, CartPlatform::Gba, stem)

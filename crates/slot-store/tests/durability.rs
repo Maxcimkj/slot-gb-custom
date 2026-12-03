@@ -563,3 +563,18 @@ fn the_blue_light_level_survives_a_write_and_a_read() {
     .unwrap();
     assert_eq!(read_slot_state(d.path()).blue_light, 7);
 }
+
+#[test]
+fn a_write_into_a_missing_folder_makes_the_folder() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("Config/slot.state");
+    slot_store::atomic_write(&path, b"cart=").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"cart=");
+}
+
+#[test]
+fn a_fresh_card_saves_its_state() {
+    let d = tempfile::tempdir().unwrap();
+    slot_store::write_slot_state(d.path(), &slot_store::SlotState::default()).unwrap();
+    assert!(d.path().join("Config/slot.state").is_file());
+}

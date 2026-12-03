@@ -31,6 +31,9 @@ pub(crate) fn sync_dir(path: &Path) {
 }
 
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
     let mut f = File::create(tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;

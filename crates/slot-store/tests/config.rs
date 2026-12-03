@@ -124,3 +124,14 @@ fn settings_written_before_the_move_are_still_read_after_it() {
         (Some("Emerald"), 40, -240)
     );
 }
+
+#[test]
+fn a_card_with_nothing_to_move_gets_no_config_folder() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("System")).unwrap();
+    std::fs::write(d.path().join("System/slot"), "binary").unwrap();
+
+    move_config(d.path()).unwrap();
+
+    assert!(!d.path().join("Config").exists());
+}

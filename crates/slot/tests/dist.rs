@@ -27,6 +27,25 @@ fn ensure_creates_every_folder_dirs_names_and_nothing_else() {
 }
 
 #[test]
+fn a_fresh_card_only_gets_folders_people_fill() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    for name in ["Cache", "Config", "Logs", "States"] {
+        assert!(!d.path().join(name).exists(), "{name} was created");
+    }
+    for name in [
+        "BIOS",
+        "Games/GBA",
+        "Labels/GBA",
+        "Saves/GBA",
+        "Overlays",
+        "Wallpapers",
+    ] {
+        assert!(d.path().join(name).is_dir(), "{name} was not created");
+    }
+}
+
+#[test]
 fn ensure_leaves_existing_content_alone() {
     let d = tempdir().unwrap();
     let out = d.path().join("dist");
