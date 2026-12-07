@@ -3,7 +3,6 @@ set -u
 
 SD="${SLOT_ROOT:-/mnt/sdcard}"
 PSY="${AGS_PSY:-/sys/class/power_supply/axp2202-battery}"
-SLOT_STATE="${AGS_SLOT_STATE:-$SD/Config/slot.state}"
 TRACE="${AGS_TRACE:-$SD/Logs/ags-shutdown-trace.log}"
 CLOSED="${AGS_LID_CLOSED:-/run/slot-lid.closed}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
@@ -18,14 +17,6 @@ WIFI_WAIT="${AGS_WIFI_WAIT:-5}"
 now() {
 	read -r up _ < "$UPTIME" 2>/dev/null || up=0
 	echo "${up%%.*}"
-}
-
-minutes() {
-	m="$(sed -n 's/^lid_off_min=//p' "$SLOT_STATE" 2>/dev/null | tail -1)"
-	case "$m" in
-	1 | 3 | 5 | 10 | 15 | 30) echo "$m" ;;
-	*) echo 3 ;;
-	esac
 }
 
 unload_wifi() {
@@ -56,7 +47,7 @@ check() {
 		return 1
 	fi
 	shut=$((t - $(cat "$CLOSED")))
-	[ "$shut" -ge $(($(minutes) * 60 + GRACE)) ] || return 1
+	[ "$shut" -ge $((3 * 60 + GRACE)) ] || return 1
 	rm -f "$CLOSED"
 	power_off "$shut"
 }

@@ -2,19 +2,11 @@ use crate::draw::{Draw, Sprites, TexId};
 use crate::grade::{blue_light_gain, contrast_boost, dim_gain, saturation_boost};
 use crate::pipeline::GamePass;
 use crate::quad::Quad;
-use crate::shaders::{BLIT_FRAG, BLIT_VERT, TURN_VERT};
+use crate::shaders::{BLIT_FRAG, BLIT_VERT};
 use crate::surface::{blit_rect, GfxError, Surface, OUT_H, OUT_W};
 use crate::Canvas;
 
 pub const BACKDROP: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
-
-struct Turn {
-    panel: (u32, u32),
-    prog: gl::types::GLuint,
-    fbo: gl::types::GLuint,
-    tex: gl::types::GLuint,
-    size: (u32, u32),
-}
 
 pub struct Compositor {
     fbo: gl::types::GLuint,
@@ -40,9 +32,6 @@ pub struct Compositor {
     overlay_pass: crate::overlay::OverlayPass,
     overlay_full_drawn: bool,
     placeholder: Option<[f32; 4]>,
-    sp_frame: bool,
-    game_panel: bool,
-    turn: Option<Turn>,
     captured: Option<(u32, u32, Vec<u8>)>,
 }
 
@@ -102,33 +91,9 @@ impl Compositor {
                 overlay_pass: crate::overlay::OverlayPass::new()?,
                 overlay_full_drawn: false,
                 placeholder: None,
-                sp_frame: true,
-                game_panel: false,
-                turn: None,
                 captured: None,
             })
         }
-    }
-
-    pub fn set_panel_turn(&mut self, panel: (u32, u32), ccw: bool) -> Result<(), GfxError> {
-        let prog = crate::shaders::program(TURN_VERT, BLIT_FRAG)?;
-        unsafe {
-            gl::UseProgram(prog);
-            gl::Uniform1i(crate::gl::uniform_location(prog, "u_tex"), 0);
-            gl::Uniform3f(crate::gl::uniform_location(prog, "u_gain"), 1.0, 1.0, 1.0);
-            gl::Uniform1f(
-                crate::gl::uniform_location(prog, "u_ccw"),
-                if ccw { 1.0 } else { 0.0 },
-            );
-        }
-        self.turn = Some(Turn {
-            panel,
-            prog,
-            fbo: 0,
-            tex: 0,
-            size: (0, 0),
-        });
-        Ok(())
     }
 
     pub fn upload_game(&mut self, xrgb8888: &[u8]) {
@@ -136,7 +101,7 @@ impl Compositor {
     }
 
     pub fn draw_game(&mut self) {
-        self.in_game_rect(|c| c.game.draw(&c.quad));
+        self.game.draw(&self.quad);
     }
 
     pub fn draw_list(&mut self, items: &[Draw]) {
@@ -145,25 +110,16 @@ impl Compositor {
             match *item {
                 Draw::Game => {
                     self.sprites.draw(&items[from..i], &self.quad);
-                    self.in_game_rect(|c| {
-                        c.draw_placeholder_bezel();
-                        c.game.draw(&c.quad);
-                        c.draw_overlay();
-                        if c.panel_bezel().is_none() {
-                            c.draw_game_bezel();
-                        }
-                    });
-                    if let Some(bezel) = self.panel_bezel() {
-                        self.sprites.draw(&[bezel], &self.quad);
-                    }
+                    self.draw_placeholder_bezel();
+                    self.game.draw(&self.quad);
+                    self.draw_overlay();
+                    self.draw_game_bezel();
                 }
                 Draw::Shot { tex } => {
                     self.sprites.draw(&items[from..i], &self.quad);
                     if let Some(tex) = self.sprites.source(tex) {
-                        self.in_game_rect(|c| {
-                            c.game.draw_still(tex, &c.quad);
-                            c.draw_overlay();
-                        });
+                        self.game.draw_still(tex, &self.quad);
+                        self.draw_overlay();
                     }
                 }
                 Draw::Capture => {
@@ -276,12 +232,7 @@ impl Compositor {
         self.placeholder = colour;
     }
 
-    pub fn set_sp_frame(&mut self, on: bool) {
-        self.sp_frame = on;
-    }
-
     pub fn set_game_layout(&mut self, layout: crate::GameLayout) {
-        self.game_panel = layout.panel;
         self.game.set_layout(layout.rect);
     }
 
@@ -464,48 +415,7 @@ impl Compositor {
     }
 
     pub fn end_frame(&mut self, window: (u32, u32)) {
-        let Some(mut turn) = self.turn.take() else {
-            self.output(window, 0);
-            return;
-        };
-        if turn.size != window {
-            unsafe {
-                if turn.fbo != 0 {
-                    gl::DeleteFramebuffers(1, &turn.fbo);
-                    gl::DeleteTextures(1, &turn.tex);
-                }
-                turn.tex = crate::gl::texture(
-                    window.0,
-                    window.1,
-                    gl::NEAREST,
-                    gl::CLAMP_TO_EDGE,
-                    gl::RGBA,
-                    None,
-                );
-                gl::GenFramebuffers(1, &mut turn.fbo);
-                gl::BindFramebuffer(gl::FRAMEBUFFER, turn.fbo);
-                gl::FramebufferTexture2D(
-                    gl::FRAMEBUFFER,
-                    gl::COLOR_ATTACHMENT0,
-                    gl::TEXTURE_2D,
-                    turn.tex,
-                    0,
-                );
-            }
-            turn.size = window;
-        }
-        self.output(window, turn.fbo);
-        unsafe {
-            gl::BindFramebuffer(gl::FRAMEBUFFER, 0);
-            gl::Viewport(0, 0, turn.panel.0 as i32, turn.panel.1 as i32);
-            gl::ClearColor(0.0, 0.0, 0.0, 1.0);
-            gl::Clear(gl::COLOR_BUFFER_BIT);
-            gl::UseProgram(turn.prog);
-            gl::ActiveTexture(gl::TEXTURE0);
-            gl::BindTexture(gl::TEXTURE_2D, turn.tex);
-        }
-        self.quad.draw();
-        self.turn = Some(turn);
+        self.output(window, 0);
     }
 
     fn output(&mut self, window: (u32, u32), target: gl::types::GLuint) {
@@ -537,46 +447,9 @@ impl Compositor {
         let (x, y, w, h) = blit_rect(window, self.shake);
         self.blit_part(x, y, w, h, [0.0, 0.0, 1.0, 1.0]);
     }
-
-    fn panel_bezel(&self) -> Option<Draw> {
-        let tex = self
-            .game_bezel
-            .filter(|_| crate::bezel::framed(self.window))?;
-        let canvas = Canvas::of(self.window);
-        Some(Draw::Tex {
-            x: 0.0,
-            y: 0.0,
-            w: canvas.w,
-            h: canvas.h,
-            tex,
-            alpha: 1.0,
-        })
-    }
 }
 
 impl Compositor {
-    fn in_game_rect(&mut self, draw: impl FnOnce(&mut Self)) {
-        if !crate::bezel::framed(self.window) {
-            return draw(self);
-        }
-        let (x, top, w, h) = match self.game_panel {
-            true => (0, 0, self.size.0 as i32, self.size.1 as i32),
-            false => crate::bezel::game_rect(self.size, self.sp_frame),
-        };
-        self.game
-            .set_fbo_scale(w as f32 / OUT_W as f32, h as f32 / OUT_H as f32);
-        let y = self.size.1 as i32 - top - h;
-        self.game.set_origin(x as f32, y as f32);
-        unsafe { gl::Viewport(x, y, w, h) };
-        draw(self);
-        self.game.set_origin(0.0, 0.0);
-        self.game.set_fbo_scale(
-            self.size.0 as f32 / OUT_W as f32,
-            self.size.1 as f32 / OUT_H as f32,
-        );
-        unsafe { gl::Viewport(0, 0, self.size.0 as i32, self.size.1 as i32) };
-    }
-
     fn blit_part(&self, x: i32, y: i32, w: i32, h: i32, uv: [f32; 4]) {
         unsafe {
             gl::Viewport(x, y, w, h);
@@ -609,13 +482,6 @@ impl Drop for Compositor {
             gl::DeleteFramebuffers(1, &self.fbo);
             gl::DeleteTextures(1, &self.tex);
             gl::DeleteProgram(self.blit);
-            if let Some(turn) = &self.turn {
-                gl::DeleteProgram(turn.prog);
-                if turn.fbo != 0 {
-                    gl::DeleteFramebuffers(1, &turn.fbo);
-                    gl::DeleteTextures(1, &turn.tex);
-                }
-            }
         }
     }
 }

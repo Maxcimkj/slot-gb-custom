@@ -61,12 +61,12 @@ echo "lid_off_min=10" > "$TMP/slot.state"
 lid 0
 at 0
 tick
-at 600
+at 239
 tick
-off && fail "ignored a 10 minute lid setting"
-at 660
+off && fail "powered off before 3 minutes and a minute's grace with a saved 10"
+at 240
 tick
-off || fail "did not power off 11 minutes into a 10 minute setting"
+off || fail "a saved 10 minute lid setting outlived the fixed 3 minutes"
 
 setup
 echo "lid_off_min=7" > "$TMP/slot.state"

@@ -137,17 +137,15 @@ fn a_gba_shader_saved_as_shimmerless_grid_falls_back_to_the_default() {
 
 #[test]
 fn the_shader_shortcut_reaches_shimmerless_grid_on_a_game_boy_color_game() {
-    let d = common::tmp_root_with_gbc_carts(&["Crystal", "Oracle"]);
-    let (mut s, _motor) = common::session_with_platform(d.path());
-    s.app_mut().apply(Action::Insert);
-    s.app_mut().apply(Action::ShaderNext);
-    assert_eq!(s.app().screen_shader(), Shader::Shimmerless);
-    s.app_mut().apply(Action::ShaderNext);
-    assert_eq!(s.app().screen_shader(), Shader::ShimmerlessGrid);
-    assert_eq!(
-        read_slot_state(d.path()).shader_gbc,
-        Shader::ShimmerlessGrid
-    );
-    s.app_mut().apply(Action::ShaderNext);
-    assert_eq!(s.app().screen_shader(), Shader::Off);
+    let (d, mut a, _) = on_carousel_with(SlotState::default());
+    open_at(&mut a, QuickRow::GbcShader);
+    for (want, shown) in [
+        (Shader::Shimmerless, QuickValue::Shimmerless),
+        (Shader::ShimmerlessGrid, QuickValue::ShimmerlessGrid),
+        (Shader::Off, QuickValue::Off),
+    ] {
+        press(&mut a, Btn::Right);
+        assert_eq!(a.quick_value(QuickRow::GbcShader), Some(shown));
+        assert_eq!(read_slot_state(d.path()).shader_gbc, want);
+    }
 }

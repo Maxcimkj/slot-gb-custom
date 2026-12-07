@@ -6,10 +6,9 @@ use common::{
 };
 use slot::app::{App, Phase};
 use slot_input::{Action, Btn};
-use slot_store::{
-    read_slot_state, write_slot_state, Appearance, BatteryDisplay, BezelPick, Blending, GbColors,
-    GbPalette, Platform, Scale, Shader, SlotState, Stretch, WallpaperPick, Zone,
-};
+use slot_store::{read_slot_state, write_slot_state, Appearance, SlotState, WallpaperPick, Zone};
+#[cfg(feature = "nds")]
+use slot_store::{GbColors, GbPalette};
 use slot_ui::{
     Draw, Icon, QuickMenuFaces, QuickRow, QuickValue, TexId, Toast, HINT_EDGE, MENU_PAD, MOUTH_H,
     OUT_H, OUT_W,
@@ -235,79 +234,27 @@ fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
     press(&mut a, Btn::Up);
     assert_eq!(
         a.quick_menu(),
-        Some(QuickRow::System),
+        Some(QuickRow::About),
         "up from the top did not wrap to the bottom"
     );
+    let hidden = a.hidden_rows();
     for want in [
         QuickRow::General,
-        QuickRow::Game,
         QuickRow::Controls,
         QuickRow::Screen,
         QuickRow::Network,
-        QuickRow::System,
+        QuickRow::About,
         QuickRow::General,
-    ] {
+    ]
+    .into_iter()
+    .filter(|r| !hidden.contains(r))
+    {
         press(&mut a, Btn::Down);
         assert_eq!(a.quick_menu(), Some(want));
     }
 }
 
-#[test]
-fn fast_forward_steps_through_its_speeds_wraps_at_both_ends_and_saves_each_one() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::FastForward);
-    for (btn, want) in [
-        (Btn::Left, 16),
-        (Btn::Left, 12),
-        (Btn::Left, 8),
-        (Btn::Left, 6),
-        (Btn::Left, 0),
-        (Btn::Left, 24),
-        (Btn::Right, 0),
-        (Btn::Right, 6),
-        (Btn::Right, 8),
-        (Btn::Right, 12),
-        (Btn::Right, 16),
-        (Btn::Right, 24),
-        (Btn::Right, 0),
-    ] {
-        press(&mut a, btn);
-        assert_eq!(a.ff_speed(), want, "{btn:?}");
-        assert_eq!(read_slot_state(d.path()).ff_speed, want, "not on the card");
-        assert_eq!(
-            a.quick_value(QuickRow::FastForward),
-            QuickValue::speed(want)
-        );
-    }
-}
-
-#[test]
-fn rumble_and_fast_forward_sound_flip_on_either_arrow_and_save() {
-    let (d, mut a, _) = on_carousel();
-    let card = |d: &TempDir| {
-        let s = read_slot_state(d.path());
-        (s.ff_sound, s.rumble)
-    };
-    open_at(&mut a, QuickRow::FastForwardSound);
-    press(&mut a, Btn::Left);
-    assert_eq!(card(&d), (true, true));
-    assert_eq!(
-        a.quick_value(QuickRow::FastForwardSound),
-        Some(QuickValue::On)
-    );
-    press(&mut a, Btn::Right);
-    assert_eq!(card(&d), (false, true));
-    for _ in QuickRow::FastForwardSound.position(&[])..QuickRow::Rumble.position(&[]) {
-        press(&mut a, Btn::Down);
-    }
-    press(&mut a, Btn::Right);
-    assert_eq!(card(&d), (false, false));
-    assert!(!a.rumble_enabled());
-    assert_eq!(a.quick_value(QuickRow::Rumble), Some(QuickValue::Off));
-    press(&mut a, Btn::Left);
-    assert_eq!(card(&d), (false, true));
-}
-
+#[cfg(feature = "nds")]
 #[test]
 fn each_systems_colour_correction_flips_on_either_arrow_and_saves_alone() {
     let saved = |d: &TempDir| {
@@ -348,179 +295,7 @@ fn each_systems_colour_correction_flips_on_either_arrow_and_saves_alone() {
     }
 }
 
-#[test]
-fn the_game_page_flips_rewind_and_both_resume_rows_and_saves_each() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::Rewind);
-    let card = |d: &TempDir| {
-        let s = read_slot_state(d.path());
-        (s.resume_insert, s.resume_power_on, s.rewind)
-    };
-    assert_eq!(card(&d), (true, true, true));
-    press(&mut a, Btn::Right);
-    assert_eq!(card(&d), (true, true, false));
-    assert!(!a.may_rewind(), "rewind still offered with it off");
-    common::reach(
-        &mut a,
-        QuickRow::ResumeInsert,
-        |a| a.quick_menu(),
-        |a| press(a, Btn::Down),
-    );
-    press(&mut a, Btn::Right);
-    assert_eq!(card(&d), (false, true, false));
-    assert_eq!(a.quick_value(QuickRow::ResumeInsert), Some(QuickValue::Off));
-    press(&mut a, Btn::Down);
-    assert_eq!(a.quick_menu(), Some(QuickRow::ResumePowerOn));
-    press(&mut a, Btn::Right);
-    assert_eq!(card(&d), (false, false, false));
-    assert_eq!(
-        a.quick_value(QuickRow::ResumePowerOn),
-        Some(QuickValue::Off)
-    );
-    press(&mut a, Btn::Up);
-    press(&mut a, Btn::Left);
-    assert_eq!(card(&d), (true, false, false));
-    press(&mut a, Btn::B);
-    assert_eq!(a.quick_menu(), Some(QuickRow::Game));
-}
-
-#[test]
-fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
-    let (_d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::Screen);
-    press(&mut a, Btn::A);
-    assert_eq!(a.quick_menu(), Some(QuickRow::ScreenGeneral));
-    for want in [
-        QuickRow::ScreenGba,
-        QuickRow::ScreenGbc,
-        QuickRow::ScreenGb,
-        QuickRow::ScreenGeneral,
-        QuickRow::ScreenGba,
-        QuickRow::ScreenGbc,
-        QuickRow::ScreenGb,
-    ] {
-        press(&mut a, Btn::Down);
-        assert_eq!(
-            a.quick_menu(),
-            Some(want),
-            "the page did not wrap on itself"
-        );
-    }
-    press(&mut a, Btn::A);
-    assert_eq!(a.quick_menu(), Some(QuickRow::GbShader));
-    for want in [
-        QuickRow::GbColourCorrection,
-        QuickRow::GbBlending,
-        QuickRow::GbPalette,
-        QuickRow::GbBezel,
-        QuickRow::GbScale,
-        QuickRow::GbStretch,
-        QuickRow::GbShader,
-    ] {
-        press(&mut a, Btn::Down);
-        assert_eq!(
-            a.quick_menu(),
-            Some(want),
-            "the page did not wrap on itself"
-        );
-    }
-    press(&mut a, Btn::B);
-    assert_eq!(a.quick_menu(), Some(QuickRow::ScreenGb));
-    press(&mut a, Btn::B);
-    assert_eq!(a.quick_menu(), Some(QuickRow::Screen));
-    press(&mut a, Btn::B);
-    assert_eq!(a.quick_menu(), None);
-}
-
-#[test]
-fn each_systems_frame_blending_steps_off_mix_lcd_ghosting_wraps_and_saves_alone() {
-    let saved = |d: &TempDir| {
-        let s = read_slot_state(d.path());
-        (s.blending_gba, s.blending_gb, s.blending_gbc)
-    };
-    for row in [
-        QuickRow::GbaBlending,
-        QuickRow::GbBlending,
-        QuickRow::GbcBlending,
-    ] {
-        let (d, mut a, _) = on_carousel();
-        open_at(&mut a, row);
-        assert_eq!(
-            a.quick_value(row),
-            Some(QuickValue::Off),
-            "{row:?} did not open on the default, which is off"
-        );
-        for (btn, want, shown) in [
-            (Btn::Right, Blending::Mix, QuickValue::Mix),
-            (Btn::Right, Blending::Ghosting, QuickValue::Ghosting),
-            (Btn::Right, Blending::Off, QuickValue::Off),
-            (Btn::Left, Blending::Ghosting, QuickValue::Ghosting),
-            (Btn::Left, Blending::Mix, QuickValue::Mix),
-        ] {
-            press(&mut a, btn);
-            let off = Blending::Off;
-            let alone = match row {
-                QuickRow::GbaBlending => (want, off, off),
-                QuickRow::GbBlending => (off, want, off),
-                _ => (off, off, want),
-            };
-            assert_eq!(saved(&d), alone, "{row:?} {btn:?}");
-            assert_eq!(a.quick_value(row), Some(shown), "{row:?} {btn:?}");
-        }
-    }
-}
-
-#[test]
-fn each_platform_keeps_its_own_shader_wraps_and_starts_on_grid_and_simpletex() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::GbaShader);
-    assert_eq!(a.quick_value(QuickRow::GbaShader), Some(QuickValue::Grid));
-    assert_eq!(
-        a.quick_value(QuickRow::GbShader),
-        Some(QuickValue::Simpletex)
-    );
-    for (btn, want, shown) in [
-        (Btn::Right, Shader::Dot, QuickValue::Dot),
-        (Btn::Right, Shader::Shimmerless, QuickValue::Shimmerless),
-        (Btn::Right, Shader::Off, QuickValue::Off),
-        (Btn::Left, Shader::Shimmerless, QuickValue::Shimmerless),
-        (Btn::Left, Shader::Dot, QuickValue::Dot),
-        (Btn::Left, Shader::Grid, QuickValue::Grid),
-        (Btn::Left, Shader::Lcd3x, QuickValue::Lcd3x),
-        (Btn::Left, Shader::Off, QuickValue::Off),
-    ] {
-        press(&mut a, btn);
-        assert_eq!(a.quick_value(QuickRow::GbaShader), Some(shown), "{btn:?}");
-        assert_eq!(
-            read_slot_state(d.path()).shader_gba,
-            want,
-            "{btn:?} never reached the card"
-        );
-    }
-    assert_eq!(read_slot_state(d.path()).shader_gb, Shader::Simpletex);
-    while a.quick_menu().is_some() {
-        press(&mut a, Btn::B);
-    }
-    open_at(&mut a, QuickRow::GbShader);
-    press(&mut a, Btn::Left);
-    assert_eq!(read_slot_state(d.path()).shader_gb, Shader::Grid);
-    assert_eq!(read_slot_state(d.path()).shader_gba, Shader::Off);
-    assert_eq!(
-        a.quick_value(QuickRow::GbcShader),
-        Some(QuickValue::Simpletex)
-    );
-    while a.quick_menu().is_some() {
-        press(&mut a, Btn::B);
-    }
-    open_at(&mut a, QuickRow::GbcShader);
-    press(&mut a, Btn::Right);
-    let s = read_slot_state(d.path());
-    assert_eq!(
-        (s.shader_gba, s.shader_gb, s.shader_gbc),
-        (Shader::Off, Shader::Grid, Shader::Shimmerless)
-    );
-}
-
+#[cfg(feature = "nds")]
 #[test]
 fn colour_correction_leaves_the_settings_around_it_alone() {
     let (d, mut a, _) = on_carousel();
@@ -530,12 +305,8 @@ fn colour_correction_leaves_the_settings_around_it_alone() {
     assert!(s.colour_correction_gba, "the row never took");
     assert!(!s.colour_correction_gb, "the Game Boy picture changed too");
     assert_eq!(
-        (s.ff_speed, s.ff_sound, s.rumble),
-        (
-            SlotState::default().ff_speed,
-            SlotState::default().ff_sound,
-            SlotState::default().rumble
-        ),
+        s.appearance,
+        SlotState::default().appearance,
         "the row reached a setting that is not its own"
     );
 }
@@ -544,12 +315,7 @@ fn colour_correction_leaves_the_settings_around_it_alone() {
 fn the_arrows_change_nothing_on_a_row_that_opens() {
     let (d, mut a, _) = on_carousel();
     let before = std::fs::read(d.path().join("Config/slot.state")).expect("read slot.state");
-    for row in [
-        QuickRow::General,
-        QuickRow::System,
-        QuickRow::DateTime,
-        QuickRow::About,
-    ] {
+    for row in [QuickRow::General, QuickRow::DateTime, QuickRow::About] {
         open_at(&mut a, row);
         press(&mut a, Btn::Left);
         press(&mut a, Btn::Right);
@@ -599,14 +365,14 @@ fn select_start_on_about_still_restarts() {
 }
 
 #[test]
-fn tools_sits_between_screen_and_system() {
+fn tools_sits_between_screen_and_about() {
     let at = |row| QuickRow::MAIN.iter().position(|r| *r == row);
     assert_eq!(at(QuickRow::Network), at(QuickRow::Screen).map(|i| i + 1));
-    assert_eq!(at(QuickRow::System), at(QuickRow::Network).map(|i| i + 1));
+    assert_eq!(at(QuickRow::About), at(QuickRow::Network).map(|i| i + 1));
     assert_eq!(QuickRow::Network.label(), "Tools");
-    assert_eq!(QuickRow::General.label(), "Shelf");
+    assert_eq!(QuickRow::General.label(), "General");
     assert_eq!(QuickRow::WIFI, [QuickRow::WifiPower, QuickRow::Networks]);
-    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::KidShelf));
+    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::Nickname));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
     open_at(&mut a, QuickRow::Network);
@@ -626,6 +392,7 @@ fn tools_holds_the_online_tools() {
             QuickRow::FetchArt,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt,
+            QuickRow::CheckUpdates,
         ]
     );
     assert_eq!(
@@ -636,13 +403,14 @@ fn tools_holds_the_online_tools() {
             "Fetch Missing Art",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
+            "Check for Updates",
         ]
     );
     assert_eq!(QuickRow::WIFI.map(QuickRow::label), ["Wi-Fi", "Network"]);
     assert!(!QuickRow::GENERAL.contains(&QuickRow::FetchArt));
     assert_eq!(QuickRow::FetchArt.parent(), Some(QuickRow::Network));
-    assert_eq!(QuickRow::Wifi.parent(), Some(QuickRow::System));
-    assert_eq!(QuickRow::CheckUpdates.parent(), Some(QuickRow::System));
+    assert_eq!(QuickRow::Wifi.parent(), Some(QuickRow::General));
+    assert_eq!(QuickRow::CheckUpdates.parent(), Some(QuickRow::Network));
     assert_eq!(QuickRow::WifiPower.parent(), Some(QuickRow::Wifi));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
@@ -706,9 +474,9 @@ fn no_wifi_hardware_hides_tools_and_wifi() {
     let hidden = a.hidden_rows();
     assert!(hidden.contains(&QuickRow::Network));
     assert!(hidden.contains(&QuickRow::Wifi));
-    assert!(!QuickRow::MAIN
-        .iter()
-        .any(|r| *r != QuickRow::Network && hidden.contains(r)));
+    assert!(!QuickRow::MAIN.iter().any(|r| *r != QuickRow::Network
+        && (cfg!(feature = "nds") || *r != QuickRow::Screen)
+        && hidden.contains(r)));
 }
 
 #[test]
@@ -854,7 +622,7 @@ fn brightness_and_volume_still_answer_over_the_quick_menu() {
         .map(|i| TexId::from_raw(700 + i))
         .collect();
     a.set_icon_faces(icons.clone());
-    open_at(&mut a, QuickRow::FastForward);
+    open_at(&mut a, QuickRow::Theme);
     let before = read_slot_state(d.path());
     a.apply(Action::BrightnessUp);
     a.apply(Action::VolumeDown);
@@ -866,7 +634,7 @@ fn brightness_and_volume_still_answer_over_the_quick_menu() {
     );
     assert_eq!(
         a.quick_menu(),
-        Some(QuickRow::FastForward),
+        Some(QuickRow::Theme),
         "a level moved the menu"
     );
     let out = frame(&a);
@@ -881,7 +649,7 @@ fn fake_faces(a: &mut App) {
     let id = TexId::from_raw;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: (0..QuickRow::ALL.len())
-            .map(|i| [(id(1000 + i), 200, 40), (id(1100 + i), 200, 40)])
+            .map(|i| [(id(1000 + i), 200, 40), (id(1500 + i), 200, 40)])
             .collect(),
         pointer: (id(700), 32, 48),
         values: (0..QuickValue::ALL.len())
@@ -925,17 +693,9 @@ fn fake_faces(a: &mut App) {
 
 fn label(row: QuickRow, lit: bool) -> usize {
     if lit {
-        1100 + row.index()
+        1500 + row.index()
     } else {
         1000 + row.index()
-    }
-}
-
-fn value(v: QuickValue, lit: bool) -> usize {
-    if lit {
-        2100 + v.index()
-    } else {
-        2000 + v.index()
     }
 }
 
@@ -1011,12 +771,12 @@ fn the_carousel_menu_keeps_the_empty_footer_where_the_shelf_left_it() {
     assert!(!drawn(&open, 403), "Resume is on the carousel menu");
     common::reach(
         &mut a,
-        QuickRow::Game,
+        QuickRow::General,
         |a| a.quick_menu(),
         |a| press(a, Btn::Down),
     );
     press(&mut a, Btn::A);
-    assert_eq!(a.quick_menu(), Some(QuickRow::FastForward));
+    assert_eq!(a.quick_menu(), Some(QuickRow::Theme));
     for _ in 0..30 {
         a.update(1.0 / 60.0);
     }
@@ -1055,7 +815,7 @@ fn the_legend_says_change_on_a_value_row_and_open_on_a_row_that_opens() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    for row in QuickRow::General.shown(&a.hidden_rows()) {
         assert_eq!(a.quick_menu(), Some(row));
         let out = frame(&a);
         assert!(drawn(&out, 400), "no B BACK on {row:?}");
@@ -1066,46 +826,12 @@ fn the_legend_says_change_on_a_value_row_and_open_on_a_row_that_opens() {
 }
 
 #[test]
-fn only_the_selected_rows_value_is_lit() {
-    let (_d, mut a, _) = on_carousel();
-    fake_faces(&mut a);
-    open_at(&mut a, QuickRow::FastForward);
-    let out = frame(&a);
-    assert!(
-        drawn(&out, value(QuickValue::Speed6, true)),
-        "6× is not lit"
-    );
-    assert!(
-        drawn(&out, value(QuickValue::Off, false)),
-        "sound's OFF is not grey"
-    );
-    assert!(
-        drawn(&out, value(QuickValue::On, false)),
-        "rumble's ON is not grey"
-    );
-    press(&mut a, Btn::B);
-    for _ in QuickRow::Game.position(&[])..QuickRow::System.position(&[]) {
-        press(&mut a, Btn::Down);
-    }
-    press(&mut a, Btn::A);
-    for _ in 0..QuickRow::Wifi.position(&a.hidden_rows()) {
-        press(&mut a, Btn::Down);
-    }
-    let out = frame(&a);
-    assert!(drawn(&out, 500), "the date and time is not grey");
-
-    press(&mut a, Btn::Down);
-    assert_eq!(a.quick_menu(), Some(QuickRow::DateTime));
-    let out = frame(&a);
-    assert!(drawn(&out, 501), "the date and time in hand is not lit");
-}
-
-#[test]
 fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
     let (_d, mut a, _) = on_carousel();
     fake_faces(&mut a);
     a.apply(Action::QuickMenu);
-    for row in QuickRow::MAIN {
+    let main = QuickRow::General.shown(&a.hidden_rows());
+    for &row in &main {
         let out = frame(&a);
         let pointers: Vec<_> = out
             .iter()
@@ -1123,7 +849,7 @@ fn the_pointer_stands_left_of_the_selected_row_and_only_it_is_lit() {
             ly + lh / 2.0,
             "{row:?}: the pointer is off the row"
         );
-        for other in QuickRow::MAIN.into_iter().filter(|r| *r != row) {
+        for other in main.iter().copied().filter(|r| *r != row) {
             assert!(drawn(&out, label(other, false)), "{other:?} is not grey");
             assert!(!drawn(&out, label(other, true)), "{other:?} is lit");
         }
@@ -1189,6 +915,7 @@ fn the_clock_offers_b_back_and_never_a_set() {
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn brightness_steps_from_zero_to_fifteen_through_the_dim_steps() {
     let (d, mut a, _) = on_carousel_with(SlotState {
@@ -1229,105 +956,6 @@ fn brightness_steps_from_zero_to_fifteen_through_the_dim_steps() {
 }
 
 #[test]
-fn blue_light_steps_off_to_nine() {
-    let (_d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::BlueLight);
-    assert_eq!(a.blue_light(), 0);
-    assert_eq!(a.quick_value(QuickRow::BlueLight), Some(QuickValue::Off));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.blue_light(), 1);
-    assert_eq!(a.quick_value(QuickRow::BlueLight), Some(QuickValue::Level1));
-    press(&mut a, Btn::Left);
-    press(&mut a, Btn::Left);
-    assert_eq!(a.blue_light(), 0);
-    for _ in 0..12 {
-        press(&mut a, Btn::Right);
-    }
-    assert_eq!(a.blue_light(), 9);
-}
-
-#[test]
-fn saturation_steps_off_to_nine_and_reaches_the_card() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::Saturation);
-    assert_eq!(a.saturation(), 0);
-    assert_eq!(a.quick_value(QuickRow::Saturation), Some(QuickValue::Off));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.saturation(), 1);
-    assert_eq!(
-        a.quick_value(QuickRow::Saturation),
-        Some(QuickValue::Level1)
-    );
-    press(&mut a, Btn::Left);
-    press(&mut a, Btn::Left);
-    assert_eq!(a.saturation(), 0);
-    for _ in 0..12 {
-        press(&mut a, Btn::Right);
-    }
-    assert_eq!(a.saturation(), 9);
-    a.flush_state();
-    assert_eq!(read_slot_state(d.path()).saturation, 9);
-}
-
-#[test]
-fn contrast_steps_off_to_nine_on_its_own_and_reaches_the_card() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::Contrast);
-    assert_eq!(a.contrast(), 0);
-    assert_eq!(a.quick_value(QuickRow::Contrast), Some(QuickValue::Off));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.contrast(), 1);
-    assert_eq!(a.quick_value(QuickRow::Contrast), Some(QuickValue::Level1));
-    press(&mut a, Btn::Left);
-    press(&mut a, Btn::Left);
-    assert_eq!(a.contrast(), 0);
-    for _ in 0..12 {
-        press(&mut a, Btn::Right);
-    }
-    assert_eq!(a.contrast(), 9);
-    assert_eq!(a.saturation(), 0, "contrast moved saturation");
-    a.flush_state();
-    let s = read_slot_state(d.path());
-    assert_eq!((s.contrast, s.saturation), (9, 0));
-}
-
-#[test]
-fn the_game_boy_page_steps_the_palette_from_auto() {
-    let (d, mut a, _) = on_carousel();
-    assert_eq!(
-        QuickRow::SCREEN_GB,
-        [
-            QuickRow::GbShader,
-            QuickRow::GbOverlay,
-            QuickRow::GbColourCorrection,
-            QuickRow::GbBlending,
-            QuickRow::GbPalette,
-            QuickRow::GbBezel,
-            QuickRow::GbScale,
-            QuickRow::GbStretch,
-        ]
-    );
-    open_at(&mut a, QuickRow::GbPalette);
-    assert_eq!(a.gb_colors(), GbColors::Auto);
-    assert_eq!(a.gb_colors_label(), "Auto");
-    let grey = GbColors::Palette(GbPalette::parse("Grayscale").unwrap());
-    let last = GbColors::Palette(GbPalette::parse("SGB 4-H").unwrap());
-    for (btn, want) in [
-        (Btn::Right, grey),
-        (Btn::Left, GbColors::Auto),
-        (Btn::Left, last),
-    ] {
-        press(&mut a, btn);
-        assert_eq!(a.gb_colors(), want, "{btn:?}");
-        assert_eq!(
-            read_slot_state(d.path()).gb_colors(),
-            want,
-            "{btn:?} never reached the card"
-        );
-    }
-}
-
-#[test]
 fn no_row_in_hand_runs_its_value_into_its_label() {
     let (_d, mut a) = on_own_wallpaper(slot_store::WallpaperTint::Off);
     let id = TexId::from_raw;
@@ -1337,7 +965,7 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
             .enumerate()
             .map(|(i, r)| {
                 let w = slot_ui::quick_label_face(*r, true).w;
-                [(id(1000 + i), w, 40), (id(1100 + i), w, 40)]
+                [(id(1000 + i), w, 40), (id(1500 + i), w, 40)]
             })
             .collect(),
         pointer: (id(700), 32, 48),
@@ -1375,7 +1003,6 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
         &QuickRow::SCREEN_GBA[..],
         &QuickRow::SCREEN_GBC[..],
         &QuickRow::SCREEN_GB[..],
-        &QuickRow::GAME[..],
         &QuickRow::GENERAL[..],
     ] {
         for &row in page {
@@ -1384,7 +1011,7 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
             }
             open_at(&mut a, row);
             let out = frame(&a);
-            let [lx, _, lw, _] = placed(&out, 1100 + row.index()).expect("the lit label");
+            let [lx, _, lw, _] = placed(&out, 1500 + row.index()).expect("the lit label");
             let label_ends = lx + lw - MENU_PAD as f32;
             let lit_value = QuickValue::ALL
                 .iter()
@@ -1660,240 +1287,111 @@ fn slot_wallpaper_shows_only_when_picked() {
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
-fn a_wide_panel_offers_gb_and_gbc_frames_from_none_through_the_card() {
-    let (d, mut a, _) = on_carousel();
-    std::fs::write(d.path().join("Bezels/GBC/Pocket.png"), b"png").unwrap();
-    std::fs::write(d.path().join("Bezels/GBC/._Pocket.png"), b"no").unwrap();
-    assert_eq!(a.resolved_bezel(Platform::Gbc), BezelPick::None);
-    open_at(&mut a, QuickRow::GbcBezel);
-    for want in [
-        BezelPick::Default,
-        BezelPick::File("Pocket.png".into()),
-        BezelPick::None,
-    ] {
-        press(&mut a, Btn::Right);
-        assert_eq!(a.resolved_bezel(Platform::Gbc), want);
-    }
-    press(&mut a, Btn::Left);
+fn ds_keeps_its_own_overlay_pick() {
+    let (d, a, _) = on_carousel_with(SlotState {
+        overlay_nds: Some("grid".into()),
+        ..SlotState::default()
+    });
+    overlay_png(d.path(), "NDS", "grid_tile.png", 4, 4);
     assert_eq!(
-        read_slot_state(d.path()).bezel_gbc,
-        BezelPick::File("Pocket.png".into())
+        a.resolved_overlay(slot_store::Platform::Nds)
+            .map(|e| e.name)
+            .as_deref(),
+        Some("grid")
     );
-    assert_eq!(a.resolved_bezel(Platform::Gb), BezelPick::None);
-    press(&mut a, Btn::Down);
-    assert_eq!(a.quick_menu(), Some(QuickRow::GbcScale));
-    assert!(!a.sp_frame());
+    assert_eq!(a.resolved_overlay(slot_store::Platform::Gba), None);
 }
 
 #[test]
-fn a_four_by_three_panel_keeps_ags_102_until_another_frame_is_picked() {
-    let (d, mut a, _) = on_carousel();
-    a.set_panel((640, 480));
-    for platform in [Platform::Gba, Platform::Gb, Platform::Gbc] {
+fn android_about_has_no_restart() {
+    let (_d, mut a, _) = on_carousel();
+    a.set_on_android(true);
+    open_at(&mut a, QuickRow::About);
+    press(&mut a, Btn::A);
+    assert!(matches!(a.phase(), Phase::About), "{:?}", a.phase());
+    press(&mut a, Btn::X);
+    assert!(!a.restarting(), "X restarted on Android");
+    a.apply(slot_input::Action::Restart);
+    assert!(!a.restarting(), "the chord restarted on Android");
+    assert!(!a.restart_chord());
+}
+
+#[cfg(feature = "nds")]
+#[test]
+fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
+    let (_d, mut a, _) = on_carousel();
+    open_at(&mut a, QuickRow::Screen);
+    press(&mut a, Btn::A);
+    assert_eq!(a.quick_menu(), Some(QuickRow::ScreenGeneral));
+    for want in [
+        QuickRow::ScreenGba,
+        QuickRow::ScreenGbc,
+        QuickRow::ScreenGb,
+        QuickRow::ScreenGeneral,
+        QuickRow::ScreenGba,
+        QuickRow::ScreenGbc,
+        QuickRow::ScreenGb,
+    ] {
+        press(&mut a, Btn::Down);
         assert_eq!(
-            a.resolved_bezel(platform),
-            BezelPick::Ags102,
-            "{platform:?}"
+            a.quick_menu(),
+            Some(want),
+            "the page did not wrap on itself"
         );
     }
-    assert!(a.sp_frame());
-    open_at(&mut a, QuickRow::GbaBezel);
-    press(&mut a, Btn::Right);
-    assert_eq!(a.resolved_bezel(Platform::Gba), BezelPick::None);
-    assert!(!a.sp_frame());
-    press(&mut a, Btn::Right);
-    assert_eq!(a.resolved_bezel(Platform::Gba), BezelPick::Ags102);
-    while a.quick_menu().is_some() {
-        press(&mut a, Btn::B);
+    press(&mut a, Btn::A);
+    assert_eq!(a.quick_menu(), Some(QuickRow::GbColourCorrection));
+    for want in [QuickRow::GbPalette, QuickRow::GbColourCorrection] {
+        press(&mut a, Btn::Down);
+        assert_eq!(
+            a.quick_menu(),
+            Some(want),
+            "the page did not wrap on itself"
+        );
     }
-    open_at(&mut a, QuickRow::GbcBezel);
-    press(&mut a, Btn::Left);
-    assert_eq!(a.resolved_bezel(Platform::Gbc), BezelPick::Default);
-    assert_eq!(read_slot_state(d.path()).bezel_gbc, BezelPick::Default);
-    assert_eq!(read_slot_state(d.path()).bezel_gba, BezelPick::Ags102);
+    press(&mut a, Btn::B);
+    assert_eq!(a.quick_menu(), Some(QuickRow::ScreenGb));
+    press(&mut a, Btn::B);
+    assert_eq!(a.quick_menu(), Some(QuickRow::Screen));
+    press(&mut a, Btn::B);
+    assert_eq!(a.quick_menu(), None);
 }
 
+#[cfg(feature = "nds")]
 #[test]
-fn gba_frames_from_the_card_show_only_on_a_four_by_three_panel() {
+fn the_game_boy_page_steps_the_palette_from_auto() {
     let (d, mut a, _) = on_carousel();
-    std::fs::write(d.path().join("Bezels/GBA/Classic.png"), b"png").unwrap();
-    assert!(a.bezel_files(Platform::Gba).is_empty());
-    a.set_panel((640, 480));
     assert_eq!(
-        a.bezel_files(Platform::Gba),
-        vec!["Classic.png".to_string()]
+        QuickRow::SCREEN_GB,
+        [
+            QuickRow::GbShader,
+            QuickRow::GbColourCorrection,
+            QuickRow::GbPalette,
+        ]
     );
-    open_at(&mut a, QuickRow::GbaBezel);
-    press(&mut a, Btn::Right);
-    assert_eq!(
-        a.resolved_bezel(Platform::Gba),
-        BezelPick::File("Classic.png".into())
-    );
-    assert!(!a.sp_frame());
-    assert_eq!(
-        read_slot_state(d.path()).bezel_gba,
-        BezelPick::File("Classic.png".into())
-    );
-    a.set_panel((720, 480));
-    assert_eq!(a.resolved_bezel(Platform::Gba), BezelPick::None);
-}
-
-#[test]
-fn a_frame_file_that_is_gone_reads_back_as_none() {
-    let (_d, a, _) = on_carousel_with(SlotState {
-        bezel_gb: BezelPick::File("gone.png".into()),
-        ..SlotState::default()
-    });
-    assert_eq!(a.resolved_bezel(Platform::Gb), BezelPick::None);
-}
-
-#[test]
-fn lid_power_off_steps_through_its_minutes_wraps_and_saves() {
-    let (d, mut a, _) = on_carousel_with(SlotState {
-        lid_off_min: Some(3),
-        ..Default::default()
-    });
-    open_at(&mut a, QuickRow::LidOff);
-    assert_eq!(a.lid_off_min(), 3);
-    for want in [5, 10, 15, 30, 1, 3] {
-        press(&mut a, Btn::Right);
-        assert_eq!(a.lid_off_min(), want);
-        assert_eq!(read_slot_state(d.path()).lid_off_min, Some(want));
+    open_at(&mut a, QuickRow::GbPalette);
+    assert_eq!(a.gb_colors(), GbColors::Auto);
+    assert_eq!(a.gb_colors_label(), "Auto");
+    let grey = GbColors::Palette(GbPalette::parse("Grayscale").unwrap());
+    let last = GbColors::Palette(GbPalette::parse("SGB 4-H").unwrap());
+    for (btn, want) in [
+        (Btn::Right, grey),
+        (Btn::Left, GbColors::Auto),
+        (Btn::Left, last),
+    ] {
+        press(&mut a, btn);
+        assert_eq!(a.gb_colors(), want, "{btn:?}");
+        assert_eq!(
+            read_slot_state(d.path()).gb_colors(),
+            want,
+            "{btn:?} never reached the card"
+        );
     }
-    press(&mut a, Btn::Left);
-    assert_eq!(a.lid_off_min(), 1);
 }
 
-#[test]
-fn scale_rows_offer_only_choices_that_differ() {
-    let (_d, mut a, _) = on_carousel();
-    a.set_panel((720, 480));
-    assert_eq!(a.scale_choices(Platform::Gba), [Scale::Fit]);
-    assert_eq!(a.scale_choices(Platform::Gb), [Scale::Integer, Scale::Fit]);
-    assert_eq!(
-        a.stretch_choices(Platform::Gb),
-        [Stretch::Classic, Stretch::FullScreen]
-    );
-    let hidden = a.hidden_rows();
-    assert!(hidden.contains(&QuickRow::GbaScale));
-    assert!(!hidden.contains(&QuickRow::GbScale));
-    assert!(!hidden.contains(&QuickRow::GbStretch));
-    a.set_panel((640, 480));
-    assert_eq!(
-        a.scale_choices(Platform::Gba),
-        [Scale::Fit, Scale::Integer, Scale::FullScreen]
-    );
-    assert_eq!(
-        a.scale_choices(Platform::Gb),
-        [Scale::SpFrame, Scale::Integer, Scale::Fit]
-    );
-    assert!(!a.hidden_rows().contains(&QuickRow::GbaScale));
-}
-
-#[test]
-fn a_saved_scale_this_panel_lacks_shows_as_its_equal_and_is_kept() {
-    let (d, mut a, _) = on_carousel();
-    a.set_panel((720, 480));
-    assert_eq!(a.resolved_scale(Platform::Gb), Scale::Integer);
-    assert_eq!(a.quick_value(QuickRow::GbScale), Some(QuickValue::Integer));
-    open_at(&mut a, QuickRow::GbStretch);
-    press(&mut a, Btn::Right);
-    assert_eq!(read_slot_state(d.path()).scale_gb, Scale::SpFrame);
-    a.set_panel((640, 480));
-    assert_eq!(a.resolved_scale(Platform::Gb), Scale::SpFrame);
-    assert_eq!(a.quick_value(QuickRow::GbScale), Some(QuickValue::SpFrame));
-}
-
-#[test]
-fn cycling_stretch_saves_and_applies() {
-    let (d, mut a, _) = on_carousel();
-    a.set_panel((640, 480));
-    open_at(&mut a, QuickRow::GbStretch);
-    assert_eq!(a.quick_menu(), Some(QuickRow::GbStretch));
-    assert_eq!(
-        a.quick_value(QuickRow::GbStretch),
-        Some(QuickValue::Classic)
-    );
-    press(&mut a, Btn::Right);
-    assert_eq!(read_slot_state(d.path()).stretch_gb, Stretch::FullScreen);
-    assert_eq!(
-        a.quick_value(QuickRow::GbStretch),
-        Some(QuickValue::FullScreen)
-    );
-    a.set_platform(Platform::Gb);
-    a.set_video_mode(slot::video_mode::VideoMode::Stretch);
-    assert!(a.game_layout().panel);
-    press(&mut a, Btn::Right);
-    assert_eq!(read_slot_state(d.path()).stretch_gb, Stretch::Classic);
-}
-
-#[test]
-fn fit_is_offered_on_both_panels() {
-    let (_d, mut a, _) = on_carousel();
-    a.set_panel((720, 480));
-    assert_eq!(a.scale_choices(Platform::Gb), [Scale::Integer, Scale::Fit]);
-    assert!(!a.hidden_rows().contains(&QuickRow::GbScale));
-    a.set_panel((640, 480));
-    assert_eq!(
-        a.scale_choices(Platform::Gbc),
-        [Scale::SpFrame, Scale::Integer, Scale::Fit]
-    );
-    assert_eq!(
-        a.scale_choices(Platform::Gba),
-        [Scale::Fit, Scale::Integer, Scale::FullScreen]
-    );
-}
-
-#[test]
-fn gba_skips_shimmerless_on_a_three_by_two_panel_and_keeps_it_on_four_by_three() {
-    let (d, mut a, _) = on_carousel();
-    a.set_panel((720, 480));
-    open_at(&mut a, QuickRow::GbaShader);
-    press(&mut a, Btn::Right);
-    assert_eq!(a.quick_value(QuickRow::GbaShader), Some(QuickValue::Dot));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.quick_value(QuickRow::GbaShader), Some(QuickValue::Off));
-    assert_eq!(read_slot_state(d.path()).shader_gba, Shader::Off);
-    press(&mut a, Btn::Left);
-    assert_eq!(read_slot_state(d.path()).shader_gba, Shader::Dot);
-
-    a.set_panel((640, 480));
-    press(&mut a, Btn::Right);
-    assert_eq!(
-        a.quick_value(QuickRow::GbaShader),
-        Some(QuickValue::Shimmerless)
-    );
-}
-
-#[test]
-fn game_boy_keeps_shimmerless_on_a_three_by_two_panel() {
-    let (_d, mut a, _) = on_carousel();
-    a.set_panel((720, 480));
-    open_at(&mut a, QuickRow::GbShader);
-    press(&mut a, Btn::Right);
-    assert_eq!(
-        a.quick_value(QuickRow::GbShader),
-        Some(QuickValue::Shimmerless)
-    );
-}
-
-#[test]
-fn a_saved_gba_shimmerless_reads_as_off_on_three_by_two_and_survives_on_the_card() {
-    let (d, mut a, _) = on_carousel_with(SlotState {
-        shader_gba: Shader::Shimmerless,
-        ..SlotState::default()
-    });
-    a.set_panel((720, 480));
-    assert_eq!(a.quick_value(QuickRow::GbaShader), Some(QuickValue::Off));
-    assert_eq!(read_slot_state(d.path()).shader_gba, Shader::Shimmerless);
-    a.set_panel((640, 480));
-    assert_eq!(
-        a.quick_value(QuickRow::GbaShader),
-        Some(QuickValue::Shimmerless)
-    );
-}
-
+#[cfg(feature = "nds")]
 fn overlay_png(root: &std::path::Path, dir: &str, name: &str, w: u32, h: u32) {
     let dir = root.join("Overlays").join(dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -1909,86 +1407,13 @@ fn overlay_png(root: &std::path::Path, dir: &str, name: &str, w: u32, h: u32) {
 }
 
 #[test]
-fn the_overlay_rows_hide_while_the_folders_are_empty() {
-    let (_d, a, _) = on_carousel();
-    let hidden = a.hidden_rows();
-    for row in [
-        QuickRow::GbaOverlay,
-        QuickRow::GbOverlay,
-        QuickRow::GbcOverlay,
-    ] {
-        assert!(hidden.contains(&row), "{row:?} shown with nothing to pick");
-    }
-}
-
-#[test]
-fn the_overlay_row_cycles_off_then_each_file_and_saves() {
-    let (d, mut a, _) = on_carousel();
-    overlay_png(d.path(), "GBC", "a_tile.png", 3, 3);
-    overlay_png(d.path(), "GBC", "b_tile.png", 3, 3);
-    assert!(!a.hidden_rows().contains(&QuickRow::GbcOverlay));
-    open_at(&mut a, QuickRow::GbcOverlay);
-    for want in [Some("a"), Some("b"), None] {
-        press(&mut a, Btn::Right);
-        assert_eq!(
-            a.resolved_overlay(Platform::Gbc).map(|e| e.name).as_deref(),
-            want
-        );
-    }
-    press(&mut a, Btn::Left);
-    assert_eq!(read_slot_state(d.path()).overlay_gbc.as_deref(), Some("b"));
-    assert_eq!(a.resolved_overlay(Platform::Gb), None);
-}
-
-#[test]
-fn an_overlay_that_does_not_fit_this_screen_draws_nothing_and_stays_saved() {
-    let (d, a, _) = on_carousel_with(SlotState {
-        overlay_gba: Some("glass".into()),
+fn the_menu_corners_print_in_white_in_light_mode() {
+    let (_d, mut a, _) = on_carousel_with(SlotState {
+        appearance: Appearance::Light,
         ..SlotState::default()
     });
-    overlay_png(d.path(), "GBA", "glass.png", 9999, 9);
-    assert_eq!(a.resolved_overlay(Platform::Gba), None);
-    assert_eq!(
-        read_slot_state(d.path()).overlay_gba.as_deref(),
-        Some("glass")
-    );
-}
-
-#[cfg(feature = "nds")]
-#[test]
-fn ds_keeps_its_own_overlay_pick() {
-    let (d, a, _) = on_carousel_with(SlotState {
-        overlay_nds: Some("grid".into()),
-        ..SlotState::default()
-    });
-    overlay_png(d.path(), "NDS", "grid_tile.png", 4, 4);
-    assert_eq!(
-        a.resolved_overlay(Platform::Nds).map(|e| e.name).as_deref(),
-        Some("grid")
-    );
-    assert_eq!(a.resolved_overlay(Platform::Gba), None);
-}
-
-#[test]
-fn battery_display_steps_through_its_three_choices_and_is_saved() {
-    let (d, mut a, _) = on_carousel();
-    open_at(&mut a, QuickRow::BatteryDisplay);
-    assert_eq!(
-        a.quick_value(QuickRow::BatteryDisplay),
-        Some(QuickValue::Both)
-    );
-    for (want, saved) in [
-        (QuickValue::Icon, BatteryDisplay::Icon),
-        (QuickValue::Percentage, BatteryDisplay::Percent),
-        (QuickValue::Both, BatteryDisplay::Both),
-    ] {
-        press(&mut a, Btn::Right);
-        assert_eq!(a.quick_value(QuickRow::BatteryDisplay), Some(want));
-        assert_eq!(read_slot_state(d.path()).battery_display, saved);
-    }
-    press(&mut a, Btn::Left);
-    assert_eq!(
-        a.quick_value(QuickRow::BatteryDisplay),
-        Some(QuickValue::Percentage)
-    );
+    assert_eq!(a.status_ink(), slot_ui::footer_ink(true));
+    a.apply(Action::QuickMenu);
+    assert!(a.quick_menu().is_some());
+    assert_eq!(a.status_ink(), slot_ui::footer_ink(false));
 }

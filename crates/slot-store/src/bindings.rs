@@ -320,8 +320,6 @@ pub enum Shortcut {
     ColorCorrection,
     PaletteBack,
     PaletteNext,
-    ShaderNext,
-    ShaderBack,
     FastForward,
     FastForwardToggle,
     Rewind,
@@ -332,7 +330,7 @@ pub enum Shortcut {
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 19] = [
+    pub const ALL: [Shortcut; 17] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
@@ -343,8 +341,6 @@ impl Shortcut {
         Shortcut::ColorCorrection,
         Shortcut::PaletteBack,
         Shortcut::PaletteNext,
-        Shortcut::ShaderNext,
-        Shortcut::ShaderBack,
         Shortcut::FastForward,
         Shortcut::FastForwardToggle,
         Shortcut::Rewind,
@@ -366,8 +362,6 @@ impl Shortcut {
             Shortcut::ColorCorrection => "Color Correction",
             Shortcut::PaletteBack => "Palette Back",
             Shortcut::PaletteNext => "Palette Next",
-            Shortcut::ShaderNext => "Shader Next",
-            Shortcut::ShaderBack => "Shader Back",
             Shortcut::FastForward => "Fast Forward",
             Shortcut::FastForwardToggle => "FF Toggle",
             Shortcut::Rewind => "Rewind",
@@ -390,8 +384,6 @@ impl Shortcut {
             Shortcut::ColorCorrection => "color_correction",
             Shortcut::PaletteBack => "palette_back",
             Shortcut::PaletteNext => "palette_next",
-            Shortcut::ShaderNext => "shader_next",
-            Shortcut::ShaderBack => "shader_back",
             Shortcut::FastForward => "fast_forward",
             Shortcut::FastForwardToggle => "fast_forward_toggle",
             Shortcut::Rewind => "rewind",
@@ -415,8 +407,6 @@ impl Shortcut {
             Shortcut::ColorCorrection => select(Device::Y),
             Shortcut::PaletteBack => select(Device::L2),
             Shortcut::PaletteNext => select(Device::R2),
-            Shortcut::ShaderNext => select(Device::A),
-            Shortcut::ShaderBack => select(Device::B),
             Shortcut::FastForward => Binding::plain(Device::R2),
             Shortcut::FastForwardToggle => None,
             Shortcut::Rewind => Binding::plain(Device::L2),
@@ -476,7 +466,7 @@ impl Controls {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 19],
+    keys: [Option<Binding>; 17],
 }
 
 impl Default for ShortcutKeys {

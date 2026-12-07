@@ -52,8 +52,6 @@ pub(super) fn shortcut_action(s: Shortcut) -> Action {
         Shortcut::ColorCorrection => Action::ColourCorrectionToggle,
         Shortcut::PaletteBack => Action::PalettePrev,
         Shortcut::PaletteNext => Action::PaletteNext,
-        Shortcut::ShaderNext => Action::ShaderNext,
-        Shortcut::ShaderBack => Action::ShaderPrev,
         Shortcut::FastForward => Action::FfStart,
         Shortcut::FastForwardToggle => Action::FfToggle,
         Shortcut::Rewind => Action::RewindStart,

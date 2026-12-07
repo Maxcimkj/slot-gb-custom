@@ -23,8 +23,6 @@ fn today() -> Vec<(Chord, slot_input::Action)> {
         (select(Y), ColourCorrectionToggle),
         (select(L2), PalettePrev),
         (select(R2), PaletteNext),
-        (select(A), ShaderNext),
-        (select(B), ShaderPrev),
         (plain(R2), FfStart),
         (plain(L2), RewindStart),
     ]
@@ -631,17 +629,6 @@ fn l2_and_r2_on_their_own_still_rewind_and_fast_forward() {
     assert_eq!(g.feed(Up(L2), 40), vec![RewindStop]);
     assert!(!g.feed(Down(R2), 60).contains(&PaletteNext));
     assert!(!g.feed(Up(R2), 90).contains(&PaletteNext));
-}
-
-#[test]
-fn select_and_a_or_b_steps_the_shader_and_costs_the_game_nothing() {
-    let mut g = gestures();
-    assert!(g.feed(Down(Select), 0).is_empty());
-    assert_eq!(g.feed(Down(A), 10), vec![ShaderNext]);
-    assert!(g.feed(Up(A), 40).is_empty());
-    assert_eq!(g.feed(Down(B), 60), vec![ShaderPrev]);
-    assert!(g.feed(Up(B), 90).is_empty());
-    assert!(g.feed(Up(Select), 200).is_empty());
 }
 
 #[test]

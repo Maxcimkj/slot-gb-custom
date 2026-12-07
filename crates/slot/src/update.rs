@@ -78,15 +78,18 @@ impl Device {
 
 pub fn parse_release(json: &str, device: Device) -> Result<Release, UpdateFail> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|_| UpdateFail::Bad)?;
-    let stable = &v["stable"];
-    let version = stable["version"]
+    let channel = match &v["current"] {
+        serde_json::Value::Null => &v["stable"],
+        current => current,
+    };
+    let version = channel["version"]
         .as_str()
         .ok_or(UpdateFail::Bad)?
         .to_string();
-    let tag = stable["tag"].as_str().ok_or(UpdateFail::Bad)?;
+    let tag = channel["tag"].as_str().ok_or(UpdateFail::Bad)?;
     let asset = match device {
-        Device::H700 => stable,
-        Device::RgDsPlus => &stable["rgdsplus"],
+        Device::H700 => channel,
+        Device::RgDsPlus => &channel["rgdsplus"],
     };
     let zip = asset["zip"].as_str().ok_or(UpdateFail::Bad)?;
     if zip != format!("slot-v{version}-{}.zip", device.zip_suffix()) {

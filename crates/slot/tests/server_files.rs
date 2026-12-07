@@ -228,7 +228,7 @@ fn upload_lands_in_folder() {
     assert_eq!(body, "rom bytes");
     for (resource, folder) in [
         ("art", "Labels"),
-        ("overlays", "Bezels"),
+        ("overlays", "Overlays"),
         ("saves", "Saves"),
         ("bios", "BIOS"),
         ("wallpapers", "Wallpapers"),
@@ -649,5 +649,43 @@ fn top_level_folders_cannot_be_deleted() {
     let (status, _) = call(p, "DELETE", "/api/fs/card/Games/GBA", b"");
     assert_eq!(status, 200);
     assert!(!d.path().join("Games/GBA").exists());
+    server.stop();
+}
+
+#[test]
+fn a_system_overlay_is_its_one_flat_file() {
+    let (d, server) = start();
+    let p = server.port();
+    let overlays = d.path().join("Overlays");
+    std::fs::create_dir_all(&overlays).unwrap();
+    std::fs::write(overlays.join("GB.png"), b"gb").unwrap();
+    let (status, body) = upload(p, "/api/overlays/GBA", "my frame.png", b"one");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(std::fs::read(overlays.join("GBA.png")).unwrap(), b"one");
+    assert!(
+        !overlays.join("GBA").exists(),
+        "a per-system folder was made"
+    );
+    let (status, body) = upload(p, "/api/overlays/GBA", "other.png", b"two");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(std::fs::read(overlays.join("GBA.png")).unwrap(), b"two");
+    let (_, body) = call(p, "GET", "/api/overlays/GBA", b"");
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let names: Vec<&str> = json["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["GBA.png"]);
+    let (status, body) = call(p, "GET", "/api/overlays/GBA/GBA.png", b"");
+    assert_eq!((status, body.as_str()), (200, "two"));
+    let (status, _) = call(p, "DELETE", "/api/overlays/GBA/GBA.png", b"");
+    assert_eq!(status, 200);
+    assert!(!overlays.join("GBA.png").exists());
+    assert!(
+        overlays.join("GB.png").exists(),
+        "another system's overlay went too"
+    );
     server.stop();
 }

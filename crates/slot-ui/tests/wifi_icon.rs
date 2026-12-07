@@ -24,7 +24,6 @@ fn it_sits_right_of_the_percent() {
         Gauge {
             battery: None,
             percent: Printed::new(TexId::from_raw(1), 50),
-            ..Gauge::default()
         },
         Some(face),
         &mut out,

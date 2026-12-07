@@ -1,13 +1,10 @@
 mod common;
 
-use common::{app_playing_in, tmp_root_with_carts};
+use common::{app_playing_in, shot_on_card, tmp_root_with_carts};
 use slot::app::{App, Phase};
-use slot_gfx::FrameBlend;
 use slot_input::{Action, Btn};
-use slot_store::{Blending, Core, Platform, Shader, StateRing};
-use slot_ui::{
-    Draw, QuickMenuFaces, QuickRow, QuickValue, TexId, HINT_EDGE, MOUTH_H, OUT_H, OUT_W,
-};
+use slot_store::{Platform, StateRing};
+use slot_ui::{Draw, QuickMenuFaces, QuickRow, TexId, HINT_EDGE, MOUTH_H, OUT_H, OUT_W};
 use tempfile::TempDir;
 
 fn playing() -> (TempDir, App) {
@@ -21,6 +18,13 @@ fn playing() -> (TempDir, App) {
     (d, a)
 }
 
+fn with_a_shot() -> (TempDir, App) {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    shot_on_card(d.path(), "Emerald");
+    let a = app_playing_in(d.path(), "Emerald");
+    (d, a)
+}
+
 fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaDown(btn));
     a.apply(Action::GbaUp(btn));
@@ -30,9 +34,7 @@ fn go_to(a: &mut App, row: QuickRow) {
     a.apply(Action::QuickMenu);
     let path: &[QuickRow] = match row.page() {
         p if p == QuickRow::PLAY => &[],
-        p if p == QuickRow::SETTINGS => &[QuickRow::Settings],
-        p if p == QuickRow::PLAY_SCREEN => &[QuickRow::Settings, QuickRow::PlayScreen],
-        _ => &[QuickRow::Settings, QuickRow::PlayGameplay],
+        _ => &[QuickRow::Settings],
     };
     for step in path.iter().copied().chain([row]) {
         for _ in 0..12 {
@@ -50,7 +52,7 @@ fn go_to(a: &mut App, row: QuickRow) {
 
 #[test]
 fn a_tap_of_menu_in_game_opens_on_resume_over_the_running_cart() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     a.apply(Action::QuickMenu);
     assert_eq!(a.in_game_menu(), Some(QuickRow::Resume));
     assert!(matches!(a.phase(), Phase::Playing { cart } if cart == "Emerald"));
@@ -68,21 +70,21 @@ fn resume_and_b_each_close_it_back_into_the_game() {
     }
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn a_tap_of_menu_closes_it_from_any_page() {
     let (_d, mut a) = playing();
-    go_to(&mut a, QuickRow::Rumble);
+    go_to(&mut a, QuickRow::ColourCorrection);
     a.apply(Action::QuickMenu);
     assert_eq!(a.in_game_menu(), None);
     assert!(matches!(a.phase(), Phase::Playing { .. }));
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn b_climbs_the_in_game_pages_and_never_the_shelf_ones() {
     let (_d, mut a) = playing();
-    go_to(&mut a, QuickRow::Rumble);
-    press(&mut a, Btn::B);
-    assert_eq!(a.in_game_menu(), Some(QuickRow::PlayGameplay));
+    go_to(&mut a, QuickRow::ColourCorrection);
     press(&mut a, Btn::B);
     assert_eq!(a.in_game_menu(), Some(QuickRow::Settings));
     press(&mut a, Btn::B);
@@ -90,63 +92,7 @@ fn b_climbs_the_in_game_pages_and_never_the_shelf_ones() {
     assert!(matches!(a.phase(), Phase::Playing { .. }));
 }
 
-#[test]
-fn screen_shows_the_palette_only_when_palettes_are_live() {
-    let (_d, mut a) = playing();
-    let empty = [
-        QuickRow::States,
-        QuickRow::Screenshots,
-        QuickRow::Guide,
-        QuickRow::UndoSave,
-        QuickRow::UndoLoad,
-        QuickRow::UndoReset,
-    ];
-    assert_eq!(
-        a.in_game_hidden(),
-        [
-            &[
-                QuickRow::Palette,
-                QuickRow::Bezel,
-                QuickRow::Overlay,
-                QuickRow::Scale,
-                QuickRow::Stretch,
-                QuickRow::LeftStick
-            ][..],
-            &empty
-        ]
-        .concat()
-    );
-    a.set_palette_live(true);
-    assert_eq!(
-        a.in_game_hidden(),
-        [
-            &[
-                QuickRow::Bezel,
-                QuickRow::Overlay,
-                QuickRow::Scale,
-                QuickRow::Stretch,
-                QuickRow::LeftStick
-            ][..],
-            &empty
-        ]
-        .concat()
-    );
-}
-
-#[test]
-fn shader_edits_the_running_platforms_shader() {
-    let (_d, mut a) = playing();
-    let before = a.screen_shader();
-    go_to(&mut a, QuickRow::Shader);
-    press(&mut a, Btn::Right);
-    assert_ne!(a.screen_shader(), before);
-    assert_ne!(a.screen_shader(), Shader::Off);
-    assert_eq!(
-        a.quick_value(QuickRow::Shader),
-        a.quick_value(QuickRow::GbaShader)
-    );
-}
-
+#[cfg(feature = "nds")]
 #[test]
 fn colour_correction_toggles_the_running_platform_and_asks_the_core() {
     let (_d, mut a) = playing();
@@ -157,42 +103,7 @@ fn colour_correction_toggles_the_running_platform_and_asks_the_core() {
     assert_eq!(a.take_colour_correction(), Some(!before));
 }
 
-#[test]
-fn frame_blending_steps_the_running_platform_and_hands_it_to_the_gpu() {
-    let (_d, mut a) = playing();
-    go_to(&mut a, QuickRow::Blending);
-    assert_eq!(a.quick_value(QuickRow::Blending), Some(QuickValue::Off));
-    for (want, gpu) in [
-        (Blending::Mix, FrameBlend::Mix),
-        (Blending::Ghosting, FrameBlend::Ghosting),
-        (Blending::Off, FrameBlend::Off),
-    ] {
-        press(&mut a, Btn::Right);
-        assert_eq!(a.blending_for(Platform::Gba), want);
-        assert_eq!(a.frame_blend(), gpu);
-        assert_eq!(
-            a.quick_value(QuickRow::Blending),
-            a.quick_value(QuickRow::GbaBlending)
-        );
-    }
-}
-
-#[test]
-fn on_gpsp_frame_blending_offers_lcd_ghosting_too() {
-    let (_d, mut a) = playing();
-    a.set_core(Core::Gpsp);
-    go_to(&mut a, QuickRow::Blending);
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        press(&mut a, Btn::Right);
-        seen.push(a.quick_value(QuickRow::Blending).expect("no value"));
-    }
-    assert_eq!(
-        seen,
-        [QuickValue::Mix, QuickValue::Ghosting, QuickValue::Off]
-    );
-}
-
+#[cfg(feature = "nds")]
 #[test]
 fn palette_steps_the_palette_and_asks_the_core() {
     let (_d, mut a) = playing();
@@ -204,45 +115,7 @@ fn palette_steps_the_palette_and_asks_the_core() {
     assert!(a.take_gb_colors().is_some());
 }
 
-#[test]
-fn the_in_game_screen_page_ends_with_brightness_blue_light_saturation_and_contrast() {
-    let (d, mut a) = playing();
-    let (power, backlight) = common::panel(d.path(), std::time::Duration::from_secs(300));
-    a.set_power(power);
-    let shown = QuickRow::PlayBrightness.shown(&a.in_game_hidden());
-    assert_eq!(
-        shown[shown.len() - 4..],
-        [
-            QuickRow::PlayBrightness,
-            QuickRow::PlayBlueLight,
-            QuickRow::PlaySaturation,
-            QuickRow::PlayContrast
-        ]
-    );
-    let before = a.brightness();
-    go_to(&mut a, QuickRow::PlayBrightness);
-    press(&mut a, Btn::Right);
-    assert_eq!(a.brightness(), before + 1);
-    assert_eq!(
-        backlight.load(std::sync::atomic::Ordering::Relaxed),
-        before + 2,
-        "the row moved the number and not the backlight"
-    );
-    press(&mut a, Btn::Down);
-    assert_eq!(a.in_game_menu(), Some(QuickRow::PlayBlueLight));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.blue_light(), 1);
-    press(&mut a, Btn::Down);
-    assert_eq!(a.in_game_menu(), Some(QuickRow::PlaySaturation));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.saturation(), 1);
-    press(&mut a, Btn::Down);
-    assert_eq!(a.in_game_menu(), Some(QuickRow::PlayContrast));
-    press(&mut a, Btn::Right);
-    assert_eq!(a.contrast(), 1);
-    assert_eq!(a.saturation(), 1);
-}
-
+#[cfg(feature = "nds")]
 #[test]
 fn the_palette_row_shows_with_auto_in_a_game_boy_only_game() {
     let (_d, mut a) = playing();
@@ -346,7 +219,7 @@ fn undoing_a_load_from_states_lands_in_the_game_with_no_menu() {
 
 #[test]
 fn undo_save_sits_under_resume_only_after_a_save() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     a.apply(Action::QuickMenu);
     assert!(a.in_game_hidden().contains(&QuickRow::UndoSave));
     assert!(a.in_game_hidden().contains(&QuickRow::UndoLoad));
@@ -449,7 +322,7 @@ fn a_refused_double_tap_in_game_leaves_the_game_playing() {
 fn a_double_tap_inside_the_menu_comes_back_to_the_menu() {
     let (_d, mut a) = playing();
     a.apply(Action::SaveState);
-    go_to(&mut a, QuickRow::Settings);
+    go_to(&mut a, QuickRow::ExitGame);
     a.apply(Action::QuickMenu);
     a.apply(Action::Polaroids);
     assert!(matches!(a.phase(), Phase::Polaroids { .. }));
@@ -482,7 +355,7 @@ fn dozing_in_states_wakes_back_to_the_menu_and_forgets_it_after() {
 
 #[test]
 fn the_menu_waits_for_the_screen_to_finish_powering_on() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     a.apply(Action::QuickMenu);
     a.apply(Action::PowerTap);
     for _ in 0..120 {
@@ -514,7 +387,7 @@ fn the_menu_waits_for_the_screen_to_finish_powering_on() {
 
 #[test]
 fn exit_game_ejects_like_holding_menu() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     go_to(&mut a, QuickRow::ExitGame);
     press(&mut a, Btn::A);
     assert!(matches!(a.phase(), Phase::Ejecting { .. }));
@@ -532,12 +405,11 @@ fn holding_menu_with_the_menu_open_ejects_and_drops_it() {
 
 #[test]
 fn play_chords_do_nothing_while_the_menu_is_open() {
-    let (d, mut a) = playing();
+    let (d, mut a) = with_a_shot();
     let shader = a.screen_shader();
     let colour = a.colour_correction();
     a.apply(Action::QuickMenu);
     a.apply(Action::SaveState);
-    a.apply(Action::ShaderNext);
     a.apply(Action::ColourCorrectionToggle);
     assert_eq!(a.screen_shader(), shader);
     assert_eq!(a.colour_correction(), colour);
@@ -565,21 +437,17 @@ fn exit_game_is_not_offered_with_only_one_cart() {
     let mut a = app_playing_in(d.path(), "Emerald");
     a.apply(Action::SaveState);
     a.apply(Action::QuickMenu);
+    let mut want = vec![QuickRow::Resume, QuickRow::UndoSave, QuickRow::States];
+    if cfg!(feature = "nds") {
+        want.push(QuickRow::Settings);
+    }
+    want.push(QuickRow::Resume);
     let mut seen = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..want.len() {
         seen.push(a.in_game_menu().expect("the menu closed"));
         press(&mut a, Btn::Down);
     }
-    assert_eq!(
-        seen,
-        [
-            QuickRow::Resume,
-            QuickRow::UndoSave,
-            QuickRow::States,
-            QuickRow::Settings,
-            QuickRow::Resume
-        ]
-    );
+    assert_eq!(seen, want);
     assert!(a.in_game_hidden().contains(&QuickRow::ExitGame));
 }
 
@@ -663,7 +531,7 @@ fn menu_faces(a: &mut App) {
 
 #[test]
 fn the_pause_menu_slides_the_carousel_footer_up_and_back_down() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     paint_carts(&mut a);
     a.apply(Action::QuickMenu);
     frames(&mut a, 14);
@@ -697,7 +565,7 @@ fn the_pause_menu_slides_the_carousel_footer_up_and_back_down() {
 
 #[test]
 fn pause_legends_sit_on_the_link_line_at_either_end() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     menu_faces(&mut a);
     a.apply(Action::QuickMenu);
     frames(&mut a, 30);
@@ -722,11 +590,12 @@ fn legend_missing(a: &App, id: usize) -> bool {
         .any(|d| matches!(*d, Draw::Tex { tex, .. } if tex == TexId::from_raw(id)))
 }
 
+#[cfg(feature = "nds")]
 #[test]
 fn a_value_row_puts_change_on_the_right_of_the_footer() {
     let (_d, mut a) = playing();
     menu_faces(&mut a);
-    go_to(&mut a, QuickRow::Shader);
+    go_to(&mut a, QuickRow::ColourCorrection);
     frames(&mut a, 30);
     let (lx, ly, _) = legend_at(&a, 400);
     let (rx, ry, rw) = legend_at(&a, 401);
@@ -745,7 +614,7 @@ fn a_value_row_puts_change_on_the_right_of_the_footer() {
 
 #[test]
 fn closing_the_game_from_the_menu_keeps_the_footer_still_above_the_scaling_picture() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     paint_carts(&mut a);
     assert_eq!(a.screen_footer(), 0.0);
     a.apply(Action::QuickMenu);
@@ -851,7 +720,7 @@ fn undoing_the_only_save_from_states_hides_the_row() {
 
 #[test]
 fn a_refused_double_tap_in_the_menu_with_no_states_stays_on_a_shown_row() {
-    let (_d, mut a) = playing();
+    let (_d, mut a) = with_a_shot();
     a.apply(Action::QuickMenu);
     assert_eq!(a.in_game_menu(), Some(QuickRow::Resume));
     a.apply(Action::QuickMenu);

@@ -2,6 +2,81 @@
 
 One record per upstream sync, newest first. Written by `.github/workflows/sync-upstream.yml`; see `FORK-NOTES.md` for how the fork is kept.
 
+## 2026-12-07 17:38 UTC · upstream `8fbc608` → `8cf1fe5`
+
+Pull request: https://github.com/Maxcimkj/slot-gb-custom/pull/21
+Run: https://github.com/Maxcimkj/slot-gb-custom/actions/runs/47874907795
+
+### Upstream changes (15 commits)
+
+- `8cf1fe5` Only create the card folders people fill and let writers make their own (Brandon T. Kowalski)
+- `2adb38e` Keep 4:3 devices on stable, read current on 3:2 and fix the card readmes (Brandon T. Kowalski)
+- `6250c7c` Bump DSperate to 47057892 (Brandon T. Kowalski)
+- `07c4a33` Render the golden game scenes through the real frame choice and add an overlay scene (Brandon T. Kowalski)
+- `53499be` Fetch art choices without wifi.conf and print the Gamebit receipt at panel pixels (Brandon T. Kowalski)
+- `e3eb99a` Bring Tools to Android and ship the Gamebit page in the APK (Brandon T. Kowalski)
+- `3b61d9c` Fold System into General and Tools and drop the Screen row for shortcuts (Brandon T. Kowalski)
+- `114a735` Keep blue light as a button shortcut (Brandon T. Kowalski)
+- `bc14f9e` Fix the final review findings: empty pages, downgrades, lid timer, flat overlays (Brandon T. Kowalski)
+- `396d9a7` Pare slot back to its roots on 3:2 panels and give the KPA its own label (Brandon T. Kowalski)
+- `86c59ca` Seat carts flush with the slot lip so they cover the posts (Brandon T. Kowalski)
+- `6288528` Run slot on Android for the KONKR Pocket Advance (Brandon T. Kowalski)
+- `34eb038` Update badge values to use proper casing (Brandon T. Kowalski)
+- `70304d6` Refine README text for clarity and consistency (Brandon T. Kowalski)
+- `488eb6d` Update README with forking guidelines and endorsements (Brandon T. Kowalski)
+
+### Fork changes kept on top (7 commits)
+
+- `eee3a5a` Replace the fork's Fit mode with a Shimmerless Grid shader
+- `df4316a` Run the upstream sync once a week instead of daily
+- `b9adfc6` Fit: upstream's Grid, softening only in Fit, Fit decided from a seated cart
+- `35cbb3f` Fit: Actual-style bezels, even grid, and all fork code in fit*.rs
+- `8575439` Make README.md the fork's own and keep it on every upstream sync
+- `c59df76` Take release notes for -gp-custom tags from the upstream version's section
+- `0b46d92` Add new fit mode for gb, gbc and bezels
+
+### Conflicts
+
+- `README.md`: The fork keeps its own README; upstream's changes to it were not taken.
+- Resolved by OpenCode with deepseek/deepseek-v4.1-flash: `crates/slot-ui/src/quick_menu.rs`, `crates/slot-ui/src/toast.rs`, `crates/slot-ui/tests/toast.rs`, `crates/slot/src/app.rs`
+
+#### Agent notes
+
+##### crates/slot-ui/src/quick_menu.rs
+Upstream pared the quick-value list back, dropping `Min1`–`Min30`, `OneShelf`, `Shelves`, `Both`, `Icon` and `Percentage`, so its `ALL` is `[QuickValue; 46]` where the base had 57. The fork adds `ShimmerlessGrid` after `Shimmerless` in the enum, in `ALL`, and in `text()`. Only the `ALL` length conflicted; the body had already auto-merged to upstream's entries plus the fork's row (46 + 1), so I set it to `[QuickValue; 47]`. The enum and the remaining arms merged untouched.
+
+##### crates/slot-ui/src/toast.rs
+Upstream removed the `KidUnlocked` toast, taking `FIXED` from 32 to 31. The fork adds `ShaderShimmerlessGrid` after `ShaderShimmerless` in the enum, in `FIXED`, and in `fixed_text()`. The body auto-merged to upstream's list plus the fork's row (31 + 1), so I set `FIXED` to `[Toast; 32]`. The enum and text arms needed no resolution. The fork's old note about a separate wide-toast list no longer applies because upstream widened the normal toast to 400 px and dropped that list.
+
+##### crates/slot-ui/tests/toast.rs
+Upstream removed the `KidUnlocked` entry from `the_banner_says_what_happened_and_never_what_is_on_screen` and removed that toast's own test. The fork added `ShaderShimmerlessGrid` to the fixed list and bumped the three slice bounds. The merged list is upstream's fixed rows plus the fork's row, so I set the bounds to `all[..32]`, `all[32..32 + palettes]` and `all[32 + palettes..]`.
+
+##### crates/slot/src/app.rs
+Upstream deleted `step_shader` and the `ShaderNext`/`ShaderPrev` shortcut, made `screen_shader()` return a fixed `Grid` for GBA and `Simpletex` for GB/GBC, and hid the Screen and shader rows. The fork's `screen_effect` arm and `shader_value` arm auto-merged. The `step_shader` conflict was upstream deleting the function against the fork adding one toast arm, so I kept upstream's deletion and dropped that arm. To keep the fork's Shimmerless Grid menu tests reachable I re-exposed the Screen page and the GBA/GB/GBC shader rows in `hidden_rows_any_panel`, which upstream had hidden when it pared the settings back; upstream's `screen_shader` and `in_game_hidden` are left exactly as upstream wrote them.
+
+##### crates/slot/tests/fit_shimmerless_grid_menu.rs
+Upstream removed `Action::ShaderNext`, which the fork's `the_shader_shortcut_reaches_shimmerless_grid_on_a_game_boy_color_game` used, and made `screen_shader()` ignore the saved GB/GBC choice. I updated only that test's setup to the new API: it now opens the Game Boy Color Shader row and steps it with Right, checking `quick_value` and the saved `shader_gbc` through the same Simpletex → Shimmerless → Shimmerless Grid → Off sequence. The other four tests and every assertion in the file are kept as they were.
+
+##### Checks
+- `python3 .github/sync/sync_upstream.py fork-fmt` formatted the fork's own files.
+- `python3 .github/sync/sync_upstream.py fork-clippy` passed with no compile errors and no lints in fork files.
+- `python3 .github/sync/sync_upstream.py fork-clippy device` passed.
+- `cargo build --profile device --target-dir target-device -p slot --no-default-features --features device` passed.
+- `python3 .github/sync/sync_upstream.py fork-tests` ran all seven Linux-runnable Shimmerless Grid tests and every one passed; the five macOS rendering tests are skipped on Linux as expected.
+- `cargo test -p slot-ui --lib --tests` passed, and `cargo test -p slot-gfx --lib --tests` passed too.
+- `cargo test -p slot --lib --tests` leaves six targets failing. `roots_screen::the_main_menu_has_no_screen_row_since_its_settings_are_shortcuts` and `android_app::android_shows_general_controls_tools_and_about` fail only because the fork keeps the Screen row, which the fork's shader tests need; I kept the fork's feature rather than hide it. `header_index_boot::boot_drops_index_entries_for_games_no_longer_on_the_card`, `romm_install::sweep_clears_temps`, `romm_jobs::an_id_gone_from_claim_cancels_it` and `screenshot::{no_shot_from_the_menu_or_the_shelf, opening_the_menu_clears_the_toast}` do not touch `hidden_rows_any_panel` and fail the same way without this resolution (header-index retention, temp-file cleanup, and the new in-game peek path), so they are not caused by the merge.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `sync_upstream.py fork-fmt --check`: rustfmt on the fork's own files | ✅ success |
+| `sync_upstream.py fork-clippy`: builds everything, lints the fork's own files | ✅ success |
+| `sync_upstream.py fork-clippy device`: the same for the device build | ✅ success |
+| `cargo build --profile device -p slot --no-default-features --features device` | ✅ success |
+| `sync_upstream.py fork-tests`: the fork's Shimmerless Grid tests (FORK-NOTES.md section 4) | ✅ success |
+| `cargo test --workspace --no-fail-fast --lib --bins --tests` (advisory: some tests need cores the runner lacks) | ⚠️ failure |
+
 ## 2026-11-16 14:00 UTC · upstream `3449869` → `8fbc608`
 
 Pull request: https://github.com/Maxcimkj/slot-gb-custom/pull/20

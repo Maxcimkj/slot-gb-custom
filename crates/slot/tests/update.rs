@@ -776,3 +776,32 @@ fn a_check_on_the_ds_plus_offers_the_ds_plus_zip() {
         offers[0].url
     );
 }
+
+fn entry(tag: &str) -> String {
+    let version = tag.trim_start_matches('v');
+    format!(
+        r#"{{"version": "{version}", "tag": "{tag}", "zip": "slot-{tag}-h700.zip", "size": 1, "sha256": "{DIGEST}"}}"#
+    )
+}
+
+#[test]
+fn a_3_by_2_build_follows_the_current_channel_past_the_frozen_stable_one() {
+    let json = format!(
+        r#"{{"stable": {}, "current": {}}}"#,
+        entry("v1.16.1"),
+        entry("v1.18.0")
+    );
+    assert_eq!(
+        parse_release(&json, Device::H700).unwrap().version,
+        "1.18.0"
+    );
+}
+
+#[test]
+fn without_a_current_channel_the_stable_one_is_read() {
+    let json = format!(r#"{{"stable": {}}}"#, entry("v1.16.1"));
+    assert_eq!(
+        parse_release(&json, Device::H700).unwrap().version,
+        "1.16.1"
+    );
+}

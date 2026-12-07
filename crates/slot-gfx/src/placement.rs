@@ -1,4 +1,3 @@
-use crate::bezel::{framed, screen_rect};
 use crate::surface::{OUT_H, OUT_W};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -11,13 +10,11 @@ pub enum Sizing {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct GameLayout {
-    pub panel: bool,
     pub rect: [f32; 4],
 }
 
 impl GameLayout {
     pub const BAND: GameLayout = GameLayout {
-        panel: false,
         rect: [0.0, 0.0, OUT_W as f32, OUT_H as f32],
     };
 }
@@ -28,19 +25,8 @@ const GB: (u32, u32) = (160, 144);
 type Row = [[f32; 4]; 4];
 type Entry = ((u32, u32), (u32, u32), Row);
 
-const TABLE: [Entry; 4] = [
-    ((720, 720), GBA, [[0.0, 120.0, 720.0, 480.0]; 4]),
+const TABLE: [Entry; 2] = [
     ((1024, 768), GBA, [[32.0, 64.0, 960.0, 640.0]; 4]),
-    (
-        (720, 720),
-        GB,
-        [
-            [0.0, 120.0, 720.0, 480.0],
-            [40.0, 72.0, 640.0, 576.0],
-            [0.0, 36.0, 720.0, 648.0],
-            [0.0, 0.0, 720.0, 720.0],
-        ],
-    ),
     (
         (1024, 768),
         GB,
@@ -87,7 +73,6 @@ fn own_canvas(canvas: crate::layout::Canvas, picture: (u32, u32), sizing: Sizing
     let (x, y) = (((cw - w) / 2.0).floor(), ((ch - h) / 2.0).floor());
     let (sx, sy) = (OUT_W as f32 / cw, OUT_H as f32 / ch);
     GameLayout {
-        panel: false,
         rect: [x * sx, y * sy, w * sx, h * sy],
     }
 }
@@ -104,31 +89,16 @@ pub fn game_layout(window: (u32, u32), picture: (u32, u32), sizing: Sizing) -> G
     if let Some([x, y, w, h]) = table_placement(size, picture, sizing) {
         let (sx, sy) = (OUT_W as f32 / canvas.w, OUT_H as f32 / canvas.h);
         return GameLayout {
-            panel: false,
             rect: [x * sx, y * sy, w * sx, h * sy],
         };
     }
-    let framed = framed(window);
-    if !framed && size != (OUT_W, OUT_H) {
+    if size != (OUT_W, OUT_H) {
         return own_canvas(canvas, picture, sizing);
     }
-    let panel = match framed {
-        true => size,
-        false => (OUT_W, OUT_H),
-    };
-    let band = match framed {
-        true => (panel.0, screen_rect(panel).3 as u32),
-        false => panel,
-    };
+    let panel = (OUT_W, OUT_H);
     let (pw, ph) = (picture.0.max(1), picture.1.max(1));
     let size = match sizing {
-        Sizing::Band => return GameLayout::BAND,
-        Sizing::Panel => {
-            return GameLayout {
-                panel: framed,
-                ..GameLayout::BAND
-            }
-        }
+        Sizing::Band | Sizing::Panel => return GameLayout::BAND,
         Sizing::Integer => {
             let k = (panel.0 / pw).min(panel.1 / ph).max(1);
             (pw * k, ph * k)
@@ -141,20 +111,9 @@ pub fn game_layout(window: (u32, u32), picture: (u32, u32), sizing: Sizing) -> G
             )
         }
     };
-    let area = match size.0 <= band.0 && size.1 <= band.1 {
-        true => band,
-        false => panel,
-    };
-    let x = area.0.saturating_sub(size.0) / 2;
-    let y = area.1.saturating_sub(size.1) / 2;
-    let (sx, sy) = (OUT_W as f32 / area.0 as f32, OUT_H as f32 / area.1 as f32);
+    let x = panel.0.saturating_sub(size.0) / 2;
+    let y = panel.1.saturating_sub(size.1) / 2;
     GameLayout {
-        panel: framed && area != band,
-        rect: [
-            x as f32 * sx,
-            y as f32 * sy,
-            size.0 as f32 * sx,
-            size.1 as f32 * sy,
-        ],
+        rect: [x as f32, y as f32, size.0 as f32, size.1 as f32],
     }
 }

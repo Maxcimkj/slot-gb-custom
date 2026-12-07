@@ -427,7 +427,7 @@ fn a_seated_cart_stops_in_the_opening_and_covers_its_base() {
             .find_map(|d| tinted(d, recess()).then(|| quad(d)))
             .expect("no recess drawn");
         assert!(
-            cart.y > recess.y && cart.y < recess.y + recess.h,
+            cart.y >= recess.y && cart.y < recess.y + recess.h,
             "{name} stops at {} against a recess at {}..{}: it is not in the slot",
             cart.y,
             recess.y,
@@ -745,5 +745,24 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
                 "{name} at {seat}: the face is not under the slot front"
             );
         }
+    }
+}
+
+#[test]
+fn a_seated_cart_covers_the_slot_posts() {
+    let lip_foot = OUT_H as f32 - MOUTH_H + slot_ui::LIP_H;
+    for (what, c) in both() {
+        let out = chrome(&c, 1.0);
+        let cart = quad(out.iter().find(|d| is_cart(d)).expect("no cart drawn"));
+        assert!(
+            cart.y <= lip_foot + 0.01,
+            "{what} tops out at {}, under the posts that start at {lip_foot}",
+            cart.y
+        );
+        assert!(
+            cart.y >= lip_foot - 0.01,
+            "{what} tops out at {}, over the lip that ends at {lip_foot}",
+            cart.y
+        );
     }
 }

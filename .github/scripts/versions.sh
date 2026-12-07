@@ -4,11 +4,23 @@ set -eu
 BASEOS_REPO="${BASEOS_REPO:-pvaibhav/BaseOS}"
 LIVE="${LIVE:-https://slot-cfw.fyi/versions.json}"
 
-slot=$(gh release view --repo "$SLOT_REPO" --json tagName,assets | jq '
-  .tagName as $t | ($t | ltrimstr("v")) as $v
-  | first(.assets[] | select(.name == "slot-\($t)-h700.zip"))
-  | {version: $v, tag: $t, zip: .name, size: .size, sha256: (.digest | ltrimstr("sha256:"))}')
-echo "$slot" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
+slot_release() {
+  gh release view ${1:+"$1"} --repo "$SLOT_REPO" --json tagName,assets | jq '
+    .tagName as $t | ($t | ltrimstr("v")) as $v
+    | first(.assets[] | select(.name == "slot-\($t)-h700.zip"))
+    | {version: $v, tag: $t, zip: .name, size: .size, sha256: (.digest | ltrimstr("sha256:"))}'
+}
+
+current=$(slot_release)
+echo "$current" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
+
+if [ -n "${STABLE_TAG:-}" ]; then
+  stable=$(slot_release "$STABLE_TAG")
+  echo "$stable" | jq -e '.sha256 | test("^[0-9a-f]{64}$")' > /dev/null
+elif ! stable=$(curl -fsS "$LIVE" | jq -e '.stable | select(.version != null)'); then
+  echo "::error::No live stable entry and no STABLE_TAG; refusing to publish the latest release as stable"
+  exit 1
+fi
 
 baseos_release() {
   gh release view --repo "$BASEOS_REPO" --json tagName,isPrerelease,assets | jq -e '
@@ -33,6 +45,6 @@ if ! baseos=$(baseos_release 2>/dev/null); then
   baseos=$(live_baseos 2>/dev/null) || baseos=null
 fi
 
-jq -n --argjson slot "$slot" --argjson baseos "$baseos" \
-  '{stable: $slot} + (if $baseos == null then {} else {baseos: $baseos} end)' > "$OUT"
+jq -n --argjson stable "$stable" --argjson current "$current" --argjson baseos "$baseos" \
+  '{stable: $stable, current: $current} + (if $baseos == null then {} else {baseos: $baseos} end)' > "$OUT"
 cat "$OUT"

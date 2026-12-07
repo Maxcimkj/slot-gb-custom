@@ -63,33 +63,6 @@ impl Keymap {
         }
     }
 
-    pub fn held_from_bits(self, bits: &[u8]) -> Vec<Btn> {
-        bits.iter()
-            .enumerate()
-            .flat_map(|(i, byte)| {
-                (0..8)
-                    .filter(move |b| byte & (1 << b) != 0)
-                    .map(move |b| i * 8 + b)
-            })
-            .filter_map(|code| u16::try_from(code).ok().and_then(|c| self.btn(c)))
-            .collect()
-    }
-
-    pub fn held_keys(self, node: &Path) -> Vec<Btn> {
-        use std::os::unix::io::AsRawFd;
-        let Ok(file) = std::fs::File::open(node) else {
-            return Vec::new();
-        };
-        let mut bits = [0u8; KEY_MAX / 8 + 1];
-        let len = bits.len() as u64;
-        let request = (2u64 << 30) | (len << 16) | ((b'E' as u64) << 8) | EVIOCGKEY_NR;
-        let read = unsafe { libc::ioctl(file.as_raw_fd(), request as _, bits.as_mut_ptr()) };
-        match read < 0 {
-            true => Vec::new(),
-            false => self.held_from_bits(&bits),
-        }
-    }
-
     pub fn pick_devices(self, dev: &Path, sys: &Path) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(dev) else {
             return Vec::new();
@@ -144,14 +117,7 @@ impl Keymap {
 
 const IS_DSOS: &str = "IS_DSOS";
 
-const LEFT_STICK_TARGETS: [&str; 6] = [
-    "rg34xxsp",
-    "rg35xxh",
-    "rg35xxpro",
-    "rg40xxh",
-    "rg40xxv",
-    "rgcubexx",
-];
+const LEFT_STICK_TARGETS: [&str; 1] = ["rg34xxsp"];
 
 pub fn has_left_stick(target: &str) -> bool {
     LEFT_STICK_TARGETS.contains(&target)
@@ -268,9 +234,6 @@ pub fn decode(bytes: &[u8]) -> Option<Ev> {
         value: i32::from_le_bytes([packet[20], packet[21], packet[22], packet[23]]),
     })
 }
-
-const KEY_MAX: usize = 0x2ff;
-const EVIOCGKEY_NR: u64 = 0x18;
 
 pub fn dsos_code_to_btn(code: u16) -> Option<Btn> {
     Some(match code {

@@ -397,35 +397,8 @@ fn the_d_pad_held_through_a_stick_flick_stays_held() {
 #[test]
 fn only_the_skus_nextui_lists_with_a_left_stick_have_one() {
     use slot::input::evdev::has_left_stick;
-    for t in [
-        "rg34xxsp",
-        "rg35xxh",
-        "rg35xxpro",
-        "rg40xxh",
-        "rg40xxv",
-        "rgcubexx",
-    ] {
-        assert!(has_left_stick(t), "{t}");
-    }
-    for t in ["rgsp", "rg35xxsp", "rg35xxplus", "rg34xx", "rg28xx", ""] {
+    assert!(has_left_stick("rg34xxsp"));
+    for t in ["rgsp", "rg34xx", "rg35xxh", "rgcubexx", ""] {
         assert!(!has_left_stick(t), "{t}");
     }
-}
-
-#[test]
-fn held_bits_map_to_buttons() {
-    let mut bits = vec![0u8; 0x300 / 8 + 1];
-    for code in [0x136u16, 0x137, 0x13a, 0x13b, 0x1ff] {
-        bits[(code / 8) as usize] |= 1 << (code % 8);
-    }
-    let mut held = Keymap::BaseOs.held_from_bits(&bits);
-    held.sort_by_key(|b| format!("{b:?}"));
-    assert_eq!(held, [Btn::L2, Btn::R2, Btn::Select, Btn::Start]);
-}
-
-#[test]
-fn an_unreadable_node_holds_nothing() {
-    assert!(Keymap::BaseOs
-        .held_keys(Path::new("/nonexistent/event9"))
-        .is_empty());
 }

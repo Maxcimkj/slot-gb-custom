@@ -5,7 +5,7 @@ use crate::app::shift_down;
 use slot_gfx::{paper_flap_shows, Canvas, Compositor, Draw, GfxError, TexId, OUT_H, OUT_W};
 use slot_input::Millis;
 use slot_ui::{
-    cover_bytes, default_background, ease, receipt_blank, receipt_face, ReceiptText, UndoFace,
+    cover_bytes, default_background, ease, receipt_blank_at, receipt_face_at, ReceiptText, UndoFace,
 };
 
 const SLIDE: Millis = 260;
@@ -394,12 +394,12 @@ fn lamp_disc() -> UndoFace {
     }
 }
 
-pub fn print_art(job: PaperJob) -> Option<PrintArt> {
+pub fn print_art(job: PaperJob, scale: f32) -> Option<PrintArt> {
     let paper = match job {
-        PaperJob::Code { modules, text } => receipt_face(&modules, &text),
+        PaperJob::Code { modules, text } => receipt_face_at(&modules, &text, scale),
         PaperJob::Blank(lines) => {
             let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-            receipt_blank(&lines)
+            receipt_blank_at(&lines, scale)
         }
     };
     Some(PrintArt { paper })
@@ -425,8 +425,8 @@ pub struct PrintArtWorker {
 }
 
 impl PrintArtWorker {
-    pub fn spawn(job: PaperJob) -> PrintArtWorker {
-        PrintArtWorker::spawn_with(move || print_art(job))
+    pub fn spawn(job: PaperJob, scale: f32) -> PrintArtWorker {
+        PrintArtWorker::spawn_with(move || print_art(job, scale))
     }
 
     pub fn spawn_with(build: impl FnOnce() -> Option<PrintArt> + Send + 'static) -> PrintArtWorker {

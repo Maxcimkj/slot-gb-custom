@@ -4,13 +4,6 @@ use slot_store::{Core, Platform};
 
 pub const DIRS: &[&str] = &[
     "BIOS",
-    "Bezels",
-    "Bezels/GBA",
-    "Bezels/GB",
-    "Bezels/GBC",
-    "Cache",
-    "Cache/romm",
-    "Config",
     "Games",
     "Games/GBA",
     "Games/GBAV",
@@ -30,11 +23,7 @@ pub const DIRS: &[&str] = &[
     "Labels/GBC",
     #[cfg(feature = "nds")]
     "Labels/NDS",
-    "Logs",
     "Overlays",
-    "Overlays/GBA",
-    "Overlays/GB",
-    "Overlays/GBC",
     #[cfg(feature = "nds")]
     "Overlays/NDS",
     "Saves",
@@ -44,16 +33,26 @@ pub const DIRS: &[&str] = &[
     "Saves/GBC",
     #[cfg(feature = "nds")]
     "Saves/NDS",
-    "States",
-    "States/GBA",
-    "States/GBAV",
-    "States/GB",
-    "States/GBC",
-    #[cfg(feature = "nds")]
-    "States/NDS",
     "System",
     "Wallpapers",
 ];
+
+pub fn android_root(storage: &Path) -> PathBuf {
+    let mut volumes: Vec<PathBuf> = std::fs::read_dir(storage)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| !matches!(e.file_name().to_str(), Some("emulated" | "self")))
+        .map(|e| e.path())
+        .filter(|p| p.join("Games").is_dir())
+        .collect();
+    volumes.sort();
+    volumes
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| storage.join("emulated/0/slot"))
+}
 
 pub fn ensure(root: &Path) {
     for sub in DIRS {

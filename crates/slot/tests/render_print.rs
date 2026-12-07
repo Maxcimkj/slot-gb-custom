@@ -38,7 +38,7 @@ fn rig(window: (u32, u32)) -> Option<Rig> {
     let mut c = Compositor::new(&surface).ok()?;
     c.fit(window);
     let tex = PrintTextures::upload(&mut c, &stage_art().unwrap()).unwrap();
-    tex.set_paper(&mut c, &print_art(job()).unwrap());
+    tex.set_paper(&mut c, &print_art(job(), 1.0).unwrap());
     Some(Rig {
         c,
         tex,
@@ -251,7 +251,7 @@ fn settled(worker: &mut PrintArtWorker) -> PrintArtState {
 
 #[test]
 fn worker_builds_the_art() {
-    let mut worker = PrintArtWorker::spawn(job());
+    let mut worker = PrintArtWorker::spawn(job(), 1.0);
     assert!(matches!(settled(&mut worker), PrintArtState::Ready(_)));
     assert!(matches!(worker.take(), PrintArtState::Pending));
 }

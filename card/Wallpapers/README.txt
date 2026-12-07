@@ -1,20 +1,17 @@
 # Wallpaper
 
-Add .png files here. Pick one in Settings > Shelf > Wallpaper.
+Add .png files here. Pick one in Settings > General > Wallpaper.
 
 Slot.png and Slot Blur.png are slot's own. Delete them if you don't
 want them; they won't come back.
 
 Make it your screen size:
 
-  Device         Size
-  RG SP          720 x 480
-  RG 34XX        720 x 480
-  RG 34XXSP      720 x 480
-  RG 35XXSP      640 x 480
-  RG 35XX Plus   640 x 480
-  RG 35XX-H      640 x 480
-  RG 28XX        640 x 480
+  Device                  Size
+  RG SP                   720 x 480
+  RG 34XX                 720 x 480
+  RG 34XXSP               720 x 480
+  KONKR Pocket Advance    720 x 480
 
 Other sizes are scaled to fill the screen and cropped from the centre.
 

@@ -35,6 +35,13 @@ pub fn link_port_lock() -> MutexGuard<'static, ()> {
     LINK_PORT_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub fn shot_on_card(root: &Path, stem: &str) {
+    let shot =
+        slot_store::ShotDir::new(root, CartPlatform::Gba, stem).path("2026-01-01_00-00-00-000");
+    std::fs::create_dir_all(shot.parent().unwrap()).unwrap();
+    std::fs::write(shot, b"png").unwrap();
+}
+
 pub fn tmp_root_with_carts(stems: &[&str]) -> TempDir {
     let d = tmp_root();
     for stem in stems {
@@ -91,8 +98,13 @@ fn tmp_root() -> TempDir {
     for sub in slot::root::DIRS {
         std::fs::create_dir(d.path().join(sub)).expect("create content dir");
     }
+    for sub in USED_CARD_DIRS {
+        std::fs::create_dir_all(d.path().join(sub)).expect("create used card dir");
+    }
     d
 }
+
+const USED_CARD_DIRS: [&str; 4] = ["Cache", "Config", "Logs", "States"];
 
 fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
     cart_path(d, CartPlatform::Gba, stem)

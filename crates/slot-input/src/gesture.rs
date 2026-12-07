@@ -50,8 +50,6 @@ pub enum Action {
     ColourCorrectionToggle,
     PaletteNext,
     PalettePrev,
-    ShaderNext,
-    ShaderPrev,
     PowerPress,
     PowerTap,
     PowerHold,

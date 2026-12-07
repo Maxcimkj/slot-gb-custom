@@ -40,20 +40,21 @@ fn frame_at(a: &mut App, ms: u64) {
 fn a_held_down_walks_the_menu_rows_after_a_pause_and_stops_on_release() {
     let (_d, mut a) = on_shelf(&["Emerald", "Fusion"]);
     a.apply_at(Action::QuickMenu, T - 500);
-    assert_eq!(a.quick_menu(), Some(QuickRow::MAIN[0]));
+    let main = QuickRow::General.shown(&a.hidden_rows());
+    assert_eq!(a.quick_menu(), Some(main[0]));
     a.apply_at(Action::GbaDown(Btn::Down), T);
-    assert_eq!(a.quick_menu(), Some(QuickRow::MAIN[1]));
+    assert_eq!(a.quick_menu(), Some(main[1]));
     at(&mut a, T + 399);
-    assert_eq!(a.quick_menu(), Some(QuickRow::MAIN[1]), "it repeated early");
+    assert_eq!(a.quick_menu(), Some(main[1]), "it repeated early");
     at(&mut a, T + 400);
-    assert_eq!(a.quick_menu(), Some(QuickRow::MAIN[2]));
+    assert_eq!(a.quick_menu(), Some(main[2]));
     at(&mut a, T + 510);
-    assert_eq!(a.quick_menu(), Some(QuickRow::MAIN[3]));
+    assert_eq!(a.quick_menu(), Some(main[3]));
     a.apply_at(Action::GbaUp(Btn::Down), T + 520);
     at(&mut a, T + 5_000);
     assert_eq!(
         a.quick_menu(),
-        Some(QuickRow::MAIN[3]),
+        Some(main[3]),
         "it kept going after the release"
     );
 }
@@ -146,6 +147,7 @@ fn a_held_right_on_the_shelf_still_steps_once_per_repeat() {
 #[test]
 fn a_direction_held_through_play_does_not_scroll_a_menu_opened_over_it() {
     let d = tmp_root_with_carts(&["Emerald"]);
+    common::shot_on_card(d.path(), "Emerald");
     let mut a = app_playing_in(d.path(), "Emerald");
     a.tick_ms(T - 1_000);
     a.apply_at(Action::GbaDown(Btn::Down), T);

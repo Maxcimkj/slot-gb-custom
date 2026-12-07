@@ -746,12 +746,6 @@ fn both_b_and_menu_take_the_about_screen_back_to_the_quick_menu() {
     ] {
         let (mut s, _motor) = common::session_with_platform(d.path());
         s.app_mut().apply(slot_input::Action::QuickMenu);
-        for _ in 0..slot_ui::QuickRow::System.position(&[]) {
-            s.app_mut()
-                .apply(slot_input::Action::GbaDown(slot_input::Btn::Down));
-        }
-        s.app_mut()
-            .apply(slot_input::Action::GbaDown(slot_input::Btn::A));
         let hidden = s.app().hidden_rows();
         for _ in 0..slot_ui::QuickRow::About.position(&hidden) {
             s.app_mut()
@@ -1903,7 +1897,7 @@ fn session_playing(root: &Path) -> Session {
     s
 }
 
-const GB_WINDOW: [f32; 4] = [40.0 / 240.0, 0.0, 160.0 / 240.0, 1.0];
+const GB_WINDOW: [f32; 4] = [40.0 / 240.0, 8.0 / 160.0, 160.0 / 240.0, 144.0 / 160.0];
 
 fn pad(s: &Session) -> u16 {
     s.emu().expect("no core in the slot").input().0
@@ -2198,33 +2192,6 @@ fn the_colour_shortcut_flips_only_the_system_that_is_playing() {
 }
 
 #[test]
-fn a_game_boy_color_game_keeps_its_own_colour_and_shader() {
-    use slot_store::Shader;
-    let d = common::tmp_root_with_gbc_carts(&["Crystal", "Oracle"]);
-    let (mut s, _motor) = common::session_with_platform(d.path());
-    s.app_mut().apply(slot_input::Action::Insert);
-    s.app_mut()
-        .apply(slot_input::Action::ColourCorrectionToggle);
-    s.app_mut().apply(slot_input::Action::ShaderNext);
-    let saved = slot_store::read_slot_state(d.path());
-    assert_eq!(
-        (
-            saved.colour_correction_gba,
-            saved.colour_correction_gb,
-            saved.colour_correction_gbc
-        ),
-        (false, false, true),
-        "a Game Boy Color game's colour shortcut did not land on GBC alone"
-    );
-    assert_eq!(
-        (saved.shader_gb, saved.shader_gbc),
-        (Shader::Simpletex, Shader::Shimmerless),
-        "a Game Boy Color game's shader shortcut did not land on GBC alone"
-    );
-    assert_eq!(s.app().screen_shader(), Shader::Shimmerless);
-}
-
-#[test]
 fn the_colour_shortcut_names_the_state_it_arrived_at() {
     let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
     let (mut s, _motor) = common::session_with_platform(d.path());
@@ -2337,110 +2304,4 @@ fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
         slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32,
         "the shelf name left the title's baseline"
     );
-}
-
-#[test]
-fn the_shader_shortcut_steps_the_seated_carts_shader_both_ways_and_names_it() {
-    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
-    let (mut s, _motor) = common::session_with_platform(d.path());
-    s.app_mut().apply(slot_input::Action::Insert);
-    use slot_store::Shader;
-    for (action, want, said) in [
-        (
-            slot_input::Action::ShaderNext,
-            Shader::Dot,
-            slot_ui::Toast::ShaderDot,
-        ),
-        (
-            slot_input::Action::ShaderNext,
-            Shader::Shimmerless,
-            slot_ui::Toast::ShaderShimmerless,
-        ),
-        (
-            slot_input::Action::ShaderNext,
-            Shader::Off,
-            slot_ui::Toast::ShaderOff,
-        ),
-        (
-            slot_input::Action::ShaderPrev,
-            Shader::Shimmerless,
-            slot_ui::Toast::ShaderShimmerless,
-        ),
-        (
-            slot_input::Action::ShaderPrev,
-            Shader::Dot,
-            slot_ui::Toast::ShaderDot,
-        ),
-        (
-            slot_input::Action::ShaderPrev,
-            Shader::Grid,
-            slot_ui::Toast::ShaderGrid,
-        ),
-        (
-            slot_input::Action::ShaderPrev,
-            Shader::Lcd3x,
-            slot_ui::Toast::ShaderLcd3x,
-        ),
-    ] {
-        s.app_mut().apply(action);
-        assert_eq!(
-            slot_store::read_slot_state(d.path()).shader_gba,
-            want,
-            "{action:?}"
-        );
-        assert_eq!(s.app().toast(), Some(said), "{action:?}");
-    }
-    assert_eq!(
-        slot_store::read_slot_state(d.path()).shader_gb,
-        Shader::Simpletex,
-        "a GBA cart moved the Game Boy shader"
-    );
-}
-
-#[test]
-fn the_lcd_shader_draws_lcd3x_on_a_3_by_2_panel_and_the_grid_lcd_elsewhere() {
-    let d = common::tmp_root_with_carts(&["Emerald"]);
-    let (mut s, _motor) = common::session_with_platform(d.path());
-    s.app_mut().apply(slot_input::Action::Insert);
-    s.app_mut().apply(slot_input::Action::ShaderPrev);
-    assert_eq!(s.app().screen_shader(), slot_store::Shader::Lcd3x);
-    for (panel, want) in [
-        ((720, 480), slot_gfx::ScreenEffect::Lcd3x),
-        ((640, 480), slot_gfx::ScreenEffect::LcdGrid),
-        ((1024, 768), slot_gfx::ScreenEffect::LcdGrid),
-        ((720, 480), slot_gfx::ScreenEffect::Lcd3x),
-    ] {
-        s.app_mut().set_panel(panel);
-        assert_eq!(s.app().screen_effect(), want, "{panel:?}");
-    }
-}
-
-#[test]
-fn the_shader_shortcut_does_nothing_on_the_shelf() {
-    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
-    let (mut s, _motor) = common::session_with_platform(d.path());
-    let before = slot_store::read_slot_state(d.path());
-    s.app_mut().apply(slot_input::Action::ShaderNext);
-    let after = slot_store::read_slot_state(d.path());
-    assert_eq!(
-        (after.shader_gba, after.shader_gb),
-        (before.shader_gba, before.shader_gb)
-    );
-    assert_eq!(s.app().toast(), None);
-}
-
-#[test]
-fn the_shader_shortcut_does_nothing_in_the_save_state_switcher() {
-    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
-    slot_store::StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald")
-        .push(&[1u8; 64], b"png", "2026-08-09_00-00-00")
-        .unwrap();
-    let mut a = common::app_in_switcher(d.path(), "Emerald");
-    assert!(matches!(a.phase(), Phase::Polaroids { .. }));
-    let before = slot_store::read_slot_state(d.path()).shader_gba;
-    a.apply(Action::ShaderNext);
-    a.apply(Action::ShaderPrev);
-    a.apply(Action::ShaderPrev);
-    assert_eq!(slot_store::read_slot_state(d.path()).shader_gba, before);
-    assert_eq!(a.toast(), None);
 }
