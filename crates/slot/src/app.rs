@@ -3422,14 +3422,12 @@ impl App {
         if !own {
             hidden.push(QuickRow::WallpaperTint);
         }
-        hidden.extend([QuickRow::GbaShader, QuickRow::GbShader, QuickRow::GbcShader]);
         if !cfg!(feature = "nds") {
             hidden.extend([
                 QuickRow::GbaColourCorrection,
                 QuickRow::GbcColourCorrection,
                 QuickRow::GbColourCorrection,
                 QuickRow::GbPalette,
-                QuickRow::Screen,
             ]);
         }
         hidden.extend([QuickRow::ControlsShelf, QuickRow::ControlsCollections]);
@@ -4430,6 +4428,7 @@ impl App {
             Shader::Dot => ScreenEffect::Dot,
             Shader::Simpletex => ScreenEffect::Simpletex,
             Shader::Shimmerless => ScreenEffect::Shimmerless,
+            Shader::ShimmerlessGrid => ScreenEffect::ShimmerlessGrid,
         }
     }
 
@@ -15334,6 +15333,7 @@ fn shader_value(shader: Shader) -> QuickValue {
         Shader::Dot => QuickValue::Dot,
         Shader::Simpletex => QuickValue::Simpletex,
         Shader::Shimmerless => QuickValue::Shimmerless,
+        Shader::ShimmerlessGrid => QuickValue::ShimmerlessGrid,
     }
 }
 
