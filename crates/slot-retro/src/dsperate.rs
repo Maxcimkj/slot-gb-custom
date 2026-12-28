@@ -1,10 +1,10 @@
-use std::ffi::{c_char, CString};
+use std::ffi::c_char;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use libloading::Library;
 
-use crate::core::{AvInfo, ButtonMask, CoreError, RetroCore};
+use crate::core::{c_path, AvInfo, ButtonMask, CoreError, RetroCore, TouchPoint};
 
 pub const DS_W: u32 = 256;
 pub const DS_H: u32 = 384;
@@ -68,19 +68,14 @@ pub struct DsperateCore {
     api: Api,
     ds: Handle,
     video: Vec<u8>,
-    touch: Option<(u8, u8)>,
+    touch: Option<TouchPoint>,
     lid: bool,
     _lib: Library,
 }
 
 unsafe impl Send for DsperateCore {}
 
-fn c_path(path: &Path) -> Result<CString, CoreError> {
-    CString::new(path.as_os_str().to_string_lossy().as_bytes())
-        .map_err(|_| CoreError::Load(format!("{}: has a NUL byte", path.display())))
-}
-
-pub fn ds_buttons(mask: ButtonMask) -> u16 {
+fn ds_buttons(mask: ButtonMask) -> u16 {
     const MAP: [(u16, u16); 12] = [
         (ButtonMask::A, 0),
         (ButtonMask::B, 1),
@@ -173,13 +168,13 @@ impl RetroCore for DsperateCore {
     }
 
     fn run_frame(&mut self, input: ButtonMask) {
-        let (x, y) = self.touch.unwrap_or((0, 0));
+        let (x, y) = self.touch.map_or((0, 0), |t| t.cell(DS_W, DS_H / 2));
         unsafe {
             (self.api.run_frame)(
                 self.ds,
                 ds_buttons(input),
-                x,
-                y,
+                x as u8,
+                y as u8,
                 self.touch.is_some() as i32,
                 self.lid as i32,
             )
@@ -200,7 +195,7 @@ impl RetroCore for DsperateCore {
         (DS_W, DS_H)
     }
 
-    fn set_touch(&mut self, at: Option<(u8, u8)>) {
+    fn set_touch(&mut self, at: Option<TouchPoint>) {
         self.touch = at;
     }
 

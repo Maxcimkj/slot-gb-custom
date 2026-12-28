@@ -4,11 +4,7 @@ A save state is a snapshot of the whole game at one moment. They're separate fro
 
 ## Making and loading states
 
-| Button | Does |
-| --- | --- |
-| <kbd>SELECT</kbd> + <kbd>R1</kbd> | Save a state |
-| <kbd>SELECT</kbd> + <kbd>L1</kbd> | Load the most recent state |
-| Double tap <kbd>MENU</kbd> | Open the switcher |
+<kbd>SELECT</kbd> + <kbd>R1</kbd> saves a state and <kbd>SELECT</kbd> + <kbd>L1</kbd> loads the most recent one. See [Controls](controls.md).
 
 Each game keeps up to 10 states. Saving an 11th throws out the oldest.
 
@@ -21,17 +17,16 @@ Double tap <kbd>MENU</kbd> in game, or pick States from the in-game menu. Your s
 | <kbd>Left</kbd> / <kbd>Right</kbd> | Flick through the states |
 | <kbd>A</kbd> | Load the one on screen |
 | <kbd>Y</kbd> | Delete the one on screen |
-| <kbd>X</kbd> | Undo the last save or load |
+| <kbd>X</kbd> | Undo the last save, load or reset |
 | <kbd>B</kbd> | Back to the game |
-
-Deleting a state requires confirmation. If you are sure press <kbd>X</kbd> to delete it. Note: once it's gone, it's gone.
 
 ## Undo
 
-Saved over a good moment? Loaded the wrong one? Open the menu and select `Undo Load` or `Undo Save` within 30 seconds.
+Saved over a good moment? Loaded the wrong one? Reset by mistake? Open the menu and select `Undo Save`, `Undo Load` or `Undo Reset` within 30 seconds.
 
 - Undoing a save removes the state you just made, and brings back the one it pushed out if you were already at 10.
 - Undoing a load puts the game back the way it was before you loaded.
+- Undoing a reset puts the game back the way it was before the reset.
 
 ## The resume state
 
@@ -45,15 +40,6 @@ slot writes it:
 - when you eject
 - when the battery hits 5% and slot powers off to protect your saves
 
-There are two options in Settings → Gameplay that control this:
-
-- **Resume on Insert** decides whether putting a cart in loads it.
-- **Resume on Power On** decides whether powering on with a cart inserted loads the last state.
-
-Turn both off and every game starts fresh.
-
 ## States and cores
 
-States are tied to the emulator that made them. Switch a GBA game from mGBA to gpSP and you will have no save states. Switch back and they're all still there.
-
-States live in `States/`. See [Storage Reference](storage.md).
+States are tied to the emulator that made them. See [Picking an emulator](playing.md#picking-an-emulator).

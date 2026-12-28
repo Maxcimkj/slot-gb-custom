@@ -1,9 +1,15 @@
 use slot_input::{Btn, InputSource, Millis, RawEvent};
+use slot_retro::TouchPoint;
 
 const KEYCODE_BACK: i32 = 4;
 const SOURCE_CLASS_JOYSTICK: u32 = 0x10;
 const SOURCE_GAMEPAD: u32 = 0x401;
+const SOURCE_TOUCHSCREEN: u32 = 0x1002;
 const PRESSED: f32 = 0.5;
+const SCAN_LC: i32 = 751;
+const SCAN_RC: i32 = 752;
+const SCAN_EQ: i32 = 753;
+const SCAN_AYA: i32 = 754;
 
 pub fn android_btn(keycode: i32) -> Option<Btn> {
     Some(match keycode {
@@ -12,7 +18,7 @@ pub fn android_btn(keycode: i32) -> Option<Btn> {
         21 => Btn::Left,
         22 => Btn::Right,
         96 => Btn::A,
-        97 => Btn::B,
+        97 | KEYCODE_BACK => Btn::B,
         99 => Btn::X,
         100 => Btn::Y,
         102 => Btn::L1,
@@ -28,12 +34,48 @@ pub fn android_btn(keycode: i32) -> Option<Btn> {
     })
 }
 
-pub fn consumes(keycode: i32) -> bool {
-    keycode == KEYCODE_BACK || android_btn(keycode).is_some()
+pub fn key_btn(keycode: i32, scan: i32) -> Option<Btn> {
+    match scan {
+        SCAN_AYA => Some(Btn::F1),
+        SCAN_EQ => Some(Btn::F2),
+        SCAN_LC => Some(Btn::Lc),
+        SCAN_RC => Some(Btn::Rc),
+        _ => android_btn(keycode),
+    }
 }
 
 pub fn takes_motion(source: u32) -> bool {
     source & SOURCE_CLASS_JOYSTICK != 0 || source & SOURCE_GAMEPAD == SOURCE_GAMEPAD
+}
+
+pub fn takes_touch(source: u32) -> bool {
+    source & SOURCE_TOUCHSCREEN == SOURCE_TOUCHSCREEN
+}
+
+#[derive(Default)]
+pub struct AndroidTouch {
+    down: bool,
+    at: Option<TouchPoint>,
+}
+
+impl AndroidTouch {
+    pub fn press(&mut self, (x, y): (f32, f32), window: (u32, u32)) {
+        let part = |v: f32, size: u32| f64::from(v) / f64::from(size.max(1));
+        self.down = true;
+        self.at = Some(TouchPoint::at(part(x, window.0), part(y, window.1)));
+    }
+
+    pub fn release(&mut self) {
+        self.down = false;
+    }
+
+    pub fn poll(&mut self) -> Option<TouchPoint> {
+        let at = self.at;
+        if !self.down {
+            self.at = None;
+        }
+        at
+    }
 }
 
 pub struct AndroidKeys {
@@ -66,9 +108,12 @@ impl AndroidKeys {
     }
 
     pub fn key(&mut self, keycode: i32, down: bool, repeat: i32) {
-        let Some(btn) = android_btn(keycode) else {
-            return;
-        };
+        if let Some(btn) = android_btn(keycode) {
+            self.press(btn, down, repeat);
+        }
+    }
+
+    pub fn press(&mut self, btn: Btn, down: bool, repeat: i32) {
         match down {
             true if repeat > 0 || self.held.contains(&btn) => {}
             true => {

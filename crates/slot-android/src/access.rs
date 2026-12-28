@@ -1,11 +1,17 @@
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use android_activity::AndroidApp;
 use jni::objects::{JObject, JString};
 use jni::JavaVM;
-use slot_power::{Battery, BatteryReader, Charge, OnlineCheck, VolumeSetter};
+use slot_power::{
+    Battery, BatteryReader, BrightnessSetter, Charge, OnlineCheck, RumblePulse, VolumeSetter,
+};
 
 const ALL_FILES: &str = "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION";
+const WRITE_SETTINGS: &str = "android.settings.action.MANAGE_WRITE_SETTINGS";
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+const BRIGHTNESS: &str = "screen_brightness";
 
 fn with_activity<T>(
     app: &AndroidApp,
@@ -37,33 +43,41 @@ pub fn granted(app: &AndroidApp) -> bool {
 
 pub fn request(app: &AndroidApp) {
     with_activity(app, |env, activity| {
-        let package = env
-            .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])?
-            .l()?;
-        let package: String = env.get_string(&JString::from(package))?.into();
-        let action = env.new_string(ALL_FILES)?;
-        let uri = env.new_string(format!("package:{package}"))?;
-        let uri = env
-            .call_static_method(
-                "android/net/Uri",
-                "parse",
-                "(Ljava/lang/String;)Landroid/net/Uri;",
-                &[(&uri).into()],
-            )?
-            .l()?;
-        let intent = env.new_object(
-            "android/content/Intent",
-            "(Ljava/lang/String;Landroid/net/Uri;)V",
-            &[(&action).into(), (&uri).into()],
-        )?;
-        env.call_method(
-            activity,
-            "startActivity",
-            "(Landroid/content/Intent;)V",
-            &[(&intent).into()],
-        )?;
-        Ok(())
+        open_access_page(env, activity, ALL_FILES)
     });
+}
+
+fn open_access_page(
+    env: &mut jni::JNIEnv,
+    activity: &JObject,
+    page: &str,
+) -> jni::errors::Result<()> {
+    let package = env
+        .call_method(activity, "getPackageName", "()Ljava/lang/String;", &[])?
+        .l()?;
+    let package: String = env.get_string(&JString::from(package))?.into();
+    let action = env.new_string(page)?;
+    let uri = env.new_string(format!("package:{package}"))?;
+    let uri = env
+        .call_static_method(
+            "android/net/Uri",
+            "parse",
+            "(Ljava/lang/String;)Landroid/net/Uri;",
+            &[(&uri).into()],
+        )?
+        .l()?;
+    let intent = env.new_object(
+        "android/content/Intent",
+        "(Ljava/lang/String;Landroid/net/Uri;)V",
+        &[(&action).into(), (&uri).into()],
+    )?;
+    env.call_method(
+        activity,
+        "startActivity",
+        "(Landroid/content/Intent;)V",
+        &[(&intent).into()],
+    )?;
+    Ok(())
 }
 
 pub fn native_lib_dir(app: &AndroidApp) -> Option<PathBuf> {
@@ -210,6 +224,174 @@ pub fn volume_setter(app: &AndroidApp) -> Option<VolumeSetter> {
     }))
 }
 
+fn content_resolver<'local>(
+    env: &mut jni::JNIEnv<'local>,
+    activity: &JObject,
+) -> jni::errors::Result<JObject<'local>> {
+    env.call_method(
+        activity,
+        "getContentResolver",
+        "()Landroid/content/ContentResolver;",
+        &[],
+    )?
+    .l()
+}
+
+pub fn system_brightness(app: &AndroidApp) -> Option<u8> {
+    with_activity(app, |env, activity| {
+        env.with_local_frame(8, |env| {
+            let resolver = content_resolver(env, activity)?;
+            let name = env.new_string(BRIGHTNESS)?;
+            env.call_static_method(
+                "android/provider/Settings$System",
+                "getInt",
+                "(Landroid/content/ContentResolver;Ljava/lang/String;)I",
+                &[(&resolver).into(), (&name).into()],
+            )?
+            .i()
+        })
+    })
+    .map(|v| v.clamp(0, 255) as u8)
+}
+
+fn may_write_settings(env: &mut jni::JNIEnv, activity: &JObject) -> jni::errors::Result<bool> {
+    env.call_static_method(
+        "android/provider/Settings$System",
+        "canWrite",
+        "(Landroid/content/Context;)Z",
+        &[activity.into()],
+    )?
+    .z()
+}
+
+fn write_brightness(
+    env: &mut jni::JNIEnv,
+    activity: &JObject,
+    value: u8,
+) -> jni::errors::Result<()> {
+    let resolver = content_resolver(env, activity)?;
+    let name = env.new_string(BRIGHTNESS)?;
+    env.call_static_method(
+        "android/provider/Settings$System",
+        "putInt",
+        "(Landroid/content/ContentResolver;Ljava/lang/String;I)Z",
+        &[(&resolver).into(), (&name).into(), i32::from(value).into()],
+    )?;
+    Ok(())
+}
+
+pub fn brightness_setter(app: &AndroidApp) -> Option<BrightnessSetter> {
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
+    let activity = {
+        let env = vm.attach_current_thread().ok()?;
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+        env.new_global_ref(activity).ok()?
+    };
+    let mut asked: Option<Instant> = None;
+    Some(Box::new(move |value| {
+        let Ok(mut env) = vm.attach_current_thread_permanently() else {
+            return;
+        };
+        let set = env.with_local_frame(16, |env| {
+            let activity = activity.as_obj();
+            if may_write_settings(env, activity)? {
+                return write_brightness(env, activity, value);
+            }
+            if asked.is_none_or(|at| at.elapsed() >= ASK_AGAIN) {
+                asked = Some(Instant::now());
+                open_access_page(env, activity, WRITE_SETTINGS)?;
+            }
+            Ok(())
+        });
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        if let Err(e) = set {
+            eprintln!("slot: brightness: {e}");
+        }
+    }))
+}
+
+const USAGE_GAME: i32 = 14;
+const DEFAULT_AMPLITUDE: i32 = -1;
+const PULSE_MS: i64 = 200;
+
+struct Vibrator {
+    service: jni::objects::GlobalRef,
+    pulse: jni::objects::GlobalRef,
+    game: jni::objects::GlobalRef,
+}
+
+fn vibrator(env: &mut jni::JNIEnv, activity: &JObject) -> jni::errors::Result<Option<Vibrator>> {
+    let name = env.new_string("vibrator")?;
+    let service = env
+        .call_method(
+            activity,
+            "getSystemService",
+            "(Ljava/lang/String;)Ljava/lang/Object;",
+            &[(&name).into()],
+        )?
+        .l()?;
+    if service.is_null() || !env.call_method(&service, "hasVibrator", "()Z", &[])?.z()? {
+        return Ok(None);
+    }
+    let pulse = env
+        .call_static_method(
+            "android/os/VibrationEffect",
+            "createOneShot",
+            "(JI)Landroid/os/VibrationEffect;",
+            &[PULSE_MS.into(), DEFAULT_AMPLITUDE.into()],
+        )?
+        .l()?;
+    let builder = env.new_object("android/media/AudioAttributes$Builder", "()V", &[])?;
+    env.call_method(
+        &builder,
+        "setUsage",
+        "(I)Landroid/media/AudioAttributes$Builder;",
+        &[USAGE_GAME.into()],
+    )?;
+    let game = env
+        .call_method(&builder, "build", "()Landroid/media/AudioAttributes;", &[])?
+        .l()?;
+    Ok(Some(Vibrator {
+        service: env.new_global_ref(service)?,
+        pulse: env.new_global_ref(pulse)?,
+        game: env.new_global_ref(game)?,
+    }))
+}
+
+fn vibrate(env: &mut jni::JNIEnv, vibrator: &Vibrator) -> jni::errors::Result<()> {
+    env.call_method(
+        vibrator.service.as_obj(),
+        "vibrate",
+        "(Landroid/os/VibrationEffect;Landroid/media/AudioAttributes;)V",
+        &[
+            vibrator.pulse.as_obj().into(),
+            vibrator.game.as_obj().into(),
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn rumble_pulse(app: &AndroidApp) -> Option<RumblePulse> {
+    let found = with_activity(app, |env, activity| {
+        env.with_local_frame(16, |env| vibrator(env, activity))
+    })??;
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
+    Some(Box::new(move || {
+        let Ok(mut env) = vm.attach_current_thread_permanently() else {
+            return;
+        };
+        let sent = env.with_local_frame(8, |env| vibrate(env, &found));
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_clear();
+        }
+        if let Err(e) = sent {
+            eprintln!("slot: rumble: {e}");
+        }
+    }))
+}
+
 const NET_CAPABILITY_INTERNET: i32 = 12;
 
 fn has_internet(env: &mut jni::JNIEnv, activity: &JObject) -> jni::errors::Result<bool> {
@@ -265,4 +447,190 @@ pub fn online_check(app: &AndroidApp) -> Option<OnlineCheck> {
         }
         online.unwrap_or(false)
     }))
+}
+
+const ACTION_MAIN: &str = "android.intent.action.MAIN";
+const CATEGORY_LAUNCHER: &str = "android.intent.category.LAUNCHER";
+const FLAG_ACTIVITY_NEW_TASK: i32 = 0x1000_0000;
+const FLAG_ACTIVITY_RESET_TASK_IF_NEEDED: i32 = 0x0020_0000;
+
+fn action_intent<'local>(
+    env: &mut jni::JNIEnv<'local>,
+    action: &str,
+) -> jni::errors::Result<JObject<'local>> {
+    let action = env.new_string(action)?;
+    env.new_object(
+        "android/content/Intent",
+        "(Ljava/lang/String;)V",
+        &[(&action).into()],
+    )
+}
+
+fn launcher_intent<'local>(env: &mut jni::JNIEnv<'local>) -> jni::errors::Result<JObject<'local>> {
+    let intent = action_intent(env, ACTION_MAIN)?;
+    let category = env.new_string(CATEGORY_LAUNCHER)?;
+    env.call_method(
+        &intent,
+        "addCategory",
+        "(Ljava/lang/String;)Landroid/content/Intent;",
+        &[(&category).into()],
+    )?;
+    Ok(intent)
+}
+
+fn string_of(env: &mut jni::JNIEnv, object: JObject) -> jni::errors::Result<String> {
+    if object.is_null() {
+        return Ok(String::new());
+    }
+    Ok(env.get_string(&JString::from(object))?.into())
+}
+
+fn string_field(
+    env: &mut jni::JNIEnv,
+    object: &JObject,
+    name: &str,
+) -> jni::errors::Result<String> {
+    let value = env.get_field(object, name, "Ljava/lang/String;")?.l()?;
+    string_of(env, value)
+}
+
+fn installed_apps(
+    env: &mut jni::JNIEnv,
+    activity: &JObject,
+) -> jni::errors::Result<Vec<slot::apps::Launchable>> {
+    let pm = env
+        .call_method(
+            activity,
+            "getPackageManager",
+            "()Landroid/content/pm/PackageManager;",
+            &[],
+        )?
+        .l()?;
+    let intent = launcher_intent(env)?;
+    let list = env
+        .call_method(
+            &pm,
+            "queryIntentActivities",
+            "(Landroid/content/Intent;I)Ljava/util/List;",
+            &[(&intent).into(), 0.into()],
+        )?
+        .l()?;
+    let count = env.call_method(&list, "size", "()I", &[])?.i()?;
+    let mut apps = Vec::with_capacity(count.max(0) as usize);
+    for at in 0..count {
+        let app = env.with_local_frame(8, |env| {
+            let info = env
+                .call_method(&list, "get", "(I)Ljava/lang/Object;", &[at.into()])?
+                .l()?;
+            let activity_info = env
+                .get_field(&info, "activityInfo", "Landroid/content/pm/ActivityInfo;")?
+                .l()?;
+            let package = string_field(env, &activity_info, "packageName")?;
+            let name = string_field(env, &activity_info, "name")?;
+            let label = env
+                .call_method(
+                    &info,
+                    "loadLabel",
+                    "(Landroid/content/pm/PackageManager;)Ljava/lang/CharSequence;",
+                    &[(&pm).into()],
+                )?
+                .l()?;
+            let label = match label.is_null() {
+                true => JObject::null(),
+                false => env
+                    .call_method(&label, "toString", "()Ljava/lang/String;", &[])?
+                    .l()?,
+            };
+            let label = string_of(env, label)?;
+            Ok::<_, jni::errors::Error>(slot::apps::Launchable {
+                label: match label.trim().is_empty() {
+                    true => package.clone(),
+                    false => label.trim().to_string(),
+                },
+                package,
+                activity: name,
+            })
+        })?;
+        apps.push(app);
+    }
+    Ok(apps)
+}
+
+fn start(
+    env: &mut jni::JNIEnv,
+    activity: &JObject,
+    app: &slot::apps::Launchable,
+) -> jni::errors::Result<()> {
+    let intent = launcher_intent(env)?;
+    let package = env.new_string(&app.package)?;
+    let class = env.new_string(&app.activity)?;
+    env.call_method(
+        &intent,
+        "setClassName",
+        "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+        &[(&package).into(), (&class).into()],
+    )?;
+    env.call_method(
+        &intent,
+        "addFlags",
+        "(I)Landroid/content/Intent;",
+        &[(FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_RESET_TASK_IF_NEEDED).into()],
+    )?;
+    env.call_method(
+        activity,
+        "startActivity",
+        "(Landroid/content/Intent;)V",
+        &[(&intent).into()],
+    )?;
+    Ok(())
+}
+
+pub struct AndroidLauncher {
+    vm: JavaVM,
+    activity: jni::objects::GlobalRef,
+    own: String,
+}
+
+impl AndroidLauncher {
+    pub fn new(app: &AndroidApp) -> Option<AndroidLauncher> {
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut jni::sys::JavaVM) }.ok()?;
+        let (activity, own) = {
+            let mut env = vm.attach_current_thread().ok()?;
+            let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+            let own = env
+                .call_method(&activity, "getPackageName", "()Ljava/lang/String;", &[])
+                .and_then(|v| v.l())
+                .and_then(|p| string_of(&mut env, p))
+                .ok()?;
+            (env.new_global_ref(activity).ok()?, own)
+        };
+        Some(AndroidLauncher { vm, activity, own })
+    }
+
+    fn with_env<T>(
+        &self,
+        f: impl FnOnce(&mut jni::JNIEnv, &JObject) -> jni::errors::Result<T>,
+    ) -> Option<T> {
+        let mut env = self.vm.attach_current_thread_permanently().ok()?;
+        let out = env.with_local_frame(16, |env| f(env, self.activity.as_obj()));
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+        out.map_err(|e| eprintln!("slot: jni: {e}")).ok()
+    }
+}
+
+impl slot::apps::Launcher for AndroidLauncher {
+    fn own_package(&self) -> String {
+        self.own.clone()
+    }
+
+    fn installed(&self) -> Vec<slot::apps::Launchable> {
+        self.with_env(installed_apps).unwrap_or_default()
+    }
+
+    fn launch(&self, app: &slot::apps::Launchable) {
+        self.with_env(|env, activity| start(env, activity, app));
+    }
 }

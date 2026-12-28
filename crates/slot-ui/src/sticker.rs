@@ -19,8 +19,7 @@ const KONKR_MODEL_X: f32 = 589.0;
 const KONKR_MODEL: &str = "POCKET ADVANCE";
 const WORDMARK_PX_PER_UNIT: f32 = 250.0 / 1283.0;
 
-pub const STICKER_W: u32 = 660;
-pub const STICKER_H: u32 = 228;
+pub use crate::bitmaps::{STICKER_H, STICKER_W};
 
 const BLACK: [u8; 3] = [0x23, 0x1f, 0x20];
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];

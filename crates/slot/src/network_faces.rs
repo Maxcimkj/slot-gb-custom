@@ -2,9 +2,10 @@ use std::collections::HashMap;
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
-    footer_ink, keyboard_cap_faces, keyboard_faces, keyboard_text_face, menu_detail_face,
-    menu_face, net_bars_face, net_lock_face, pair_face, pair_text_width, prompt_legends,
-    quick_value_face, toast_face_text, Keyboard, NetFace, NetIcons, NetLine, Toast, UndoFace,
+    check_box_face, footer_ink, keyboard_cap_faces, keyboard_faces, keyboard_text_face,
+    menu_detail_face, menu_face, net_bars_face, net_lock_face, pair_face, pair_text_width,
+    prompt_legends, quick_value_face, select_legend_face, toast_face_text, Keyboard, NetFace,
+    NetIcons, NetLine, Toast, UndoFace,
 };
 
 use crate::app::{App, NetLegends, PairFaces, PairView};
@@ -57,6 +58,27 @@ fn reuse(compositor: &mut Compositor, spare: &mut Vec<TexId>, face: &UndoFace) -
         None => compositor.create_texture(face.w, face.h, &face.rgba),
     };
     (id, face.w, face.h)
+}
+
+fn pooled(
+    compositor: &mut Compositor,
+    pool: &mut Vec<TexId>,
+    at: &mut usize,
+    face: &UndoFace,
+) -> TexId {
+    let id = match pool.get(*at) {
+        Some(&id) => {
+            compositor.update_texture(id, face.w, face.h, &face.rgba);
+            id
+        }
+        None => {
+            let id = compositor.create_texture(face.w, face.h, &face.rgba);
+            pool.push(id);
+            id
+        }
+    };
+    *at += 1;
+    id
 }
 
 fn swap(compositor: &mut Compositor, at: &mut (TexId, u32, u32), face: &UndoFace) {
@@ -120,6 +142,7 @@ impl NetworkSync {
                 value: l.value.as_ref().map(|v| self.texts[v]),
                 lock: l.lock,
                 bars: l.bars,
+                check: l.check,
             })
             .collect();
         let message = self
@@ -133,12 +156,13 @@ impl NetworkSync {
 
     fn load_statics(&mut self, app: &mut App, compositor: &mut Compositor) {
         let mut up = |f: &UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h);
-        self.messages = [WIFI_OFF_MESSAGE, SCANNING_MESSAGE]
+        self.messages = [WIFI_OFF_MESSAGE, SCANNING_MESSAGE, crate::apps::NONE_SHOWN]
             .map(|m| (m, up(&menu_detail_face(m))))
             .to_vec();
         app.set_network_icons(NetIcons {
             bars: [0, 1, 2, 3].map(|n| [false, true].map(|l| up(&net_bars_face(n, l)))),
             lock: [false, true].map(|l| up(&net_lock_face(l))),
+            check: [false, true].map(|c| [false, true].map(|l| up(&check_box_face(c, l)))),
         });
         let cancel = [false, true].map(|light| {
             let [face, _] = prompt_legends(footer_ink(light), "Cancel", "Join");
@@ -147,6 +171,15 @@ impl NetworkSync {
         });
         let retry = [false, true].map(|light| {
             let [_, face] = prompt_legends(footer_ink(light), "Cancel", "Retry");
+            let (id, w, _) = up(&face);
+            (id, w)
+        });
+        let edit = [false, true].map(|light| {
+            let (id, w, _) = up(&select_legend_face(footer_ink(light), "Edit"));
+            (id, w)
+        });
+        let done = [false, true].map(|light| {
+            let [face, _] = prompt_legends(footer_ink(light), "Done", "Hide");
             let (id, w, _) = up(&face);
             (id, w)
         });
@@ -165,6 +198,10 @@ impl NetworkSync {
             connect: word("Connect"),
             disconnect: word("Disconnect"),
             forget: word("Forget"),
+            edit,
+            done,
+            show: word("Show"),
+            hide: word("Hide"),
         });
         let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
         self.forget = [menu_face("Forget"), no, yes].iter().map(&mut up).collect();
@@ -187,21 +224,7 @@ impl NetworkSync {
         }
         let mut at = 0;
         let pool = &mut self.pair_pool;
-        let mut up = |face: &UndoFace| {
-            let id = match pool.get(at) {
-                Some(&id) => {
-                    compositor.update_texture(id, face.w, face.h, &face.rgba);
-                    id
-                }
-                None => {
-                    let id = compositor.create_texture(face.w, face.h, &face.rgba);
-                    pool.push(id);
-                    id
-                }
-            };
-            at += 1;
-            (id, face.w, face.h)
-        };
+        let mut up = |face: &UndoFace| (pooled(compositor, pool, &mut at, face), face.w, face.h);
         let qr = now
             .url
             .as_deref()
@@ -299,21 +322,7 @@ impl NetworkSync {
         let pool = &mut self.pool;
         let mut at = 0;
         let canvas = app.canvas();
-        let tex = keyboard_faces(kb, canvas).upload(|f| {
-            let id = match pool.get(at) {
-                Some(&id) => {
-                    compositor.update_texture(id, f.w, f.h, &f.rgba);
-                    id
-                }
-                None => {
-                    let id = compositor.create_texture(f.w, f.h, &f.rgba);
-                    pool.push(id);
-                    id
-                }
-            };
-            at += 1;
-            id
-        });
+        let tex = keyboard_faces(kb, canvas).upload(|f| pooled(compositor, pool, &mut at, f));
         app.set_keyboard_tex(Some(tex));
         self.keys = Some(shape);
     }

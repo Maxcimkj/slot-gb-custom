@@ -1,14 +1,16 @@
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use android_activity::input::{Axis, InputEvent, KeyAction};
+use android_activity::input::{Axis, InputEvent, KeyAction, MotionAction};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent, WindowManagerFlags};
-use slot::app::Phase;
 use slot::frontend::Frontend;
-use slot::input::android::{consumes, takes_motion, AndroidKeys};
+use slot::input::android::{key_btn, takes_motion, takes_touch, AndroidKeys, AndroidTouch};
 use slot::pacer::Pacer;
 use slot_gfx::{AndroidSurface, Compositor, Surface};
+use slot_input::{Btn, InputSource, RawEvent};
 use slot_power::AndroidPlatform;
 
 use crate::access;
@@ -19,6 +21,13 @@ const SYSFS: &str = "/sys";
 const IDLE: Duration = Duration::from_millis(16);
 const STEP_TIMEOUT: Duration = Duration::from_millis(12);
 const MIN_FRAME: Duration = Duration::from_millis(12);
+
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+static TURN: Mutex<()> = Mutex::new(());
+
+fn superseded(me: u64) -> bool {
+    GENERATION.load(Ordering::SeqCst) != me
+}
 
 fn event_name(event: &MainEvent) -> &'static str {
     match event {
@@ -48,22 +57,27 @@ fn poll_steps(app: &AndroidApp, timeout: Duration) -> Vec<Step> {
     steps
 }
 
-fn drain_input(app: &AndroidApp, keys: &mut AndroidKeys) {
+fn drain_input(
+    app: &AndroidApp,
+    keys: &mut AndroidKeys,
+    touch: &mut AndroidTouch,
+    window: (u32, u32),
+) {
     let Ok(mut events) = app.input_events_iter() else {
         return;
     };
     while events.next(|event| match event {
         InputEvent::KeyEvent(key) => {
             let code = u32::from(key.key_code()) as i32;
+            let Some(btn) = key_btn(code, key.scan_code()) else {
+                return InputStatus::Unhandled;
+            };
             match key.action() {
-                KeyAction::Down => keys.key(code, true, key.repeat_count()),
-                KeyAction::Up => keys.key(code, false, 0),
+                KeyAction::Down => keys.press(btn, true, key.repeat_count()),
+                KeyAction::Up => keys.press(btn, false, 0),
                 _ => {}
             }
-            match consumes(code) {
-                true => InputStatus::Handled,
-                false => InputStatus::Unhandled,
-            }
+            InputStatus::Handled
         }
         InputEvent::MotionEvent(motion) if takes_motion(u32::from(motion.source())) => {
             let p = motion.pointer_at_index(0);
@@ -75,6 +89,17 @@ fn drain_input(app: &AndroidApp, keys: &mut AndroidKeys) {
             );
             InputStatus::Handled
         }
+        InputEvent::MotionEvent(motion) if takes_touch(u32::from(motion.source())) => {
+            match motion.action() {
+                MotionAction::Down | MotionAction::Move => {
+                    let p = motion.pointer_at_index(0);
+                    touch.press((p.x(), p.y()), window);
+                }
+                MotionAction::Up | MotionAction::Cancel => touch.release(),
+                _ => {}
+            }
+            InputStatus::Handled
+        }
         _ => InputStatus::Unhandled,
     }) {}
 }
@@ -82,6 +107,8 @@ fn drain_input(app: &AndroidApp, keys: &mut AndroidKeys) {
 fn log_to(root: &Path) {
     let logs = root.join("Logs");
     let _ = std::fs::create_dir_all(&logs);
+    static KEPT: std::sync::Once = std::sync::Once::new();
+    KEPT.call_once(|| slot::crash::keep_last_run(&logs, local_offset));
     let Ok(file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -92,39 +119,90 @@ fn log_to(root: &Path) {
     unsafe {
         libc::dup2(file.as_raw_fd(), 2);
     }
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(slot::crash::install);
 }
 
-fn wait_for_access(app: &AndroidApp) -> bool {
-    let (mut window, mut resumed, mut asked, mut left) = (false, false, false, false);
-    loop {
+fn wait_for_window(app: &AndroidApp, me: u64) -> bool {
+    let (mut window, mut resumed) = (false, false);
+    while !(window && resumed) {
+        if superseded(me) {
+            return false;
+        }
         for step in poll_steps(app, IDLE) {
             match step {
                 Step::Attach => window = true,
                 Step::Detach => window = false,
                 Step::Resume => resumed = true,
-                Step::Pause => {
-                    resumed = false;
-                    left = asked;
-                }
+                Step::Pause => resumed = false,
                 Step::Quit => return false,
                 _ => {}
             }
         }
-        if !(window && resumed) {
+    }
+    true
+}
+
+fn reattach(app: &AndroidApp, surface: &mut AndroidSurface) {
+    match window_ptr(app).map(|w| surface.attach(w)) {
+        Some(Err(e)) => eprintln!("slot: {e}"),
+        None => eprintln!("slot: attach without a window"),
+        Some(Ok(())) => {}
+    }
+}
+
+fn gain_access(
+    app: &AndroidApp,
+    surface: &mut AndroidSurface,
+    compositor: &mut Compositor,
+    me: u64,
+) -> bool {
+    if access::granted(app) {
+        return true;
+    }
+    let window = surface.window_size();
+    let faces = slot::file_access::upload(compositor);
+    let mut keys = AndroidKeys::new();
+    let (mut resumed, mut asked) = (true, false);
+    loop {
+        if superseded(me) {
+            return false;
+        }
+        for step in poll_steps(app, IDLE) {
+            match step {
+                Step::Resume => resumed = true,
+                Step::Pause => resumed = false,
+                Step::Quit => return false,
+                Step::Detach => surface.detach(),
+                Step::Attach => reattach(app, surface),
+                _ => {}
+            }
+        }
+        drain_input(app, &mut keys, &mut AndroidTouch::default(), window);
+        let again = keys.poll(0).contains(&RawEvent::Down(Btn::A));
+        if !resumed {
             continue;
         }
         if access::granted(app) {
             return true;
         }
-        if left {
-            eprintln!("slot: no access to the files, closing");
-            return false;
-        }
-        if !asked {
+        if !asked || again {
             access::request(app);
             asked = true;
         }
+        if surface.attached() {
+            slot::file_access::draw_access(compositor, window, faces);
+            let _ = surface.swap();
+        }
     }
+}
+
+fn local_offset(utc: i64) -> i64 {
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&utc, &mut tm) }.is_null() {
+        return 0;
+    }
+    tm.tm_gmtoff
 }
 
 fn system_zone() -> Option<slot_store::Zone> {
@@ -169,13 +247,11 @@ fn window_ptr(app: &AndroidApp) -> Option<std::ptr::NonNull<std::ffi::c_void>> {
 
 #[no_mangle]
 fn android_main(app: AndroidApp) {
+    let me = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     app.set_window_flags(WindowManagerFlags::FULLSCREEN, WindowManagerFlags::empty());
-    if !wait_for_access(&app) {
+    if !wait_for_window(&app, me) {
         return;
-    }
-    if let Some(dir) = access::native_lib_dir(&app) {
-        eprintln!("slot: cores from {}", dir.display());
-        slot::core::set_core_dir(dir);
     }
     let Some(native) = window_ptr(&app) else {
         eprintln!("slot: no window at boot");
@@ -200,7 +276,7 @@ fn android_main(app: AndroidApp) {
     if !slot::unsupported::supported_panel(window) {
         eprintln!("slot: panel {}x{} is not supported", window.0, window.1);
         let tex = slot::unsupported::message_texture(&mut compositor);
-        loop {
+        while !superseded(me) {
             if surface.attached() {
                 slot::unsupported::draw_face(&mut compositor, window, tex);
                 let _ = surface.swap();
@@ -209,15 +285,25 @@ fn android_main(app: AndroidApp) {
                 match step {
                     Step::Quit => return,
                     Step::Detach => surface.detach(),
-                    Step::Attach => {
-                        if let Some(Err(e)) = window_ptr(&app).map(|w| surface.attach(w)) {
-                            eprintln!("slot: {e}");
-                        }
-                    }
+                    Step::Attach => reattach(&app, &mut surface),
                     _ => {}
                 }
             }
         }
+        return;
+    }
+    if !gain_access(&app, &mut surface, &mut compositor, me) {
+        return;
+    }
+    if surface.attached() {
+        slot::splash::draw(&mut compositor, window);
+        if let Err(e) = surface.swap() {
+            eprintln!("slot: {e}");
+        }
+    }
+    if let Some(dir) = access::native_lib_dir(&app) {
+        eprintln!("slot: cores from {}", dir.display());
+        slot::core::set_core_dir(dir);
     }
     let root: PathBuf = slot::root::android_root(Path::new(STORAGE));
     slot::root::ensure(&root);
@@ -231,45 +317,75 @@ fn android_main(app: AndroidApp) {
     if let Some(setter) = access::volume_setter(&app) {
         platform = platform.with_volume(setter);
     }
+    if let Some(setter) = access::brightness_setter(&app) {
+        platform = platform.with_brightness(setter);
+    }
+    match access::rumble_pulse(&app) {
+        Some(pulse) => platform = platform.with_rumble(pulse),
+        None => eprintln!("slot: no motor"),
+    }
     if let Some(check) = access::online_check(&app) {
         platform = platform.with_online(check);
     }
     let sink = slot::audio::opened_sink();
     let mut frontend = Frontend::boot_with(Box::new(platform), sink);
     frontend.app_mut().set_on_android(true);
+    if let Some(launcher) = access::AndroidLauncher::new(&app) {
+        frontend
+            .app_mut()
+            .set_launcher(std::sync::Arc::new(launcher));
+    }
     frontend.app_mut().use_system_clock(system_zone());
     if let Some(volume) = access::system_volume(&app) {
         frontend.app_mut().adopt_system_volume(volume);
     }
+    if let Some(brightness) = access::system_brightness(&app) {
+        frontend.app_mut().adopt_system_brightness(brightness);
+    }
     frontend.upload_boot_faces(&mut compositor);
     frontend.upload_bezel(&mut compositor, window);
     let mut keys = AndroidKeys::new();
+    let mut touch = AndroidTouch::default();
     frontend.drive_emulator();
     let mut pacer = Pacer::new();
     let mut screen_kept = false;
+    let mut away = false;
     loop {
+        if superseded(me) {
+            eprintln!("slot: another window took over");
+            frontend.stop();
+            return;
+        }
         for step in poll_steps(&app, Duration::ZERO) {
             match step {
-                Step::Pause => keys.set_resumed(false),
+                Step::Pause => {
+                    keys.set_resumed(false);
+                    touch.release();
+                    away = true;
+                }
                 Step::Resume => {
                     keys.set_resumed(true);
+                    if std::mem::take(&mut away) {
+                        frontend.app_mut().rescan_library();
+                    }
                     if let Some(volume) = access::system_volume(&app) {
                         frontend.app_mut().adopt_system_volume(volume);
                     }
                 }
                 Step::Unfocus => keys.set_focused(false),
-                Step::Focus => keys.set_focused(true),
+                Step::Focus => {
+                    keys.set_focused(true);
+                    if let Some(brightness) = access::system_brightness(&app) {
+                        frontend.app_mut().adopt_system_brightness(brightness);
+                    }
+                }
                 Step::Save => {
-                    frontend.stop();
+                    frontend.rest();
                     frontend.close_audio();
                 }
                 Step::Start => frontend.reopen_audio(),
                 Step::Detach => surface.detach(),
-                Step::Attach => match window_ptr(&app).map(|w| surface.attach(w)) {
-                    Some(Err(e)) => eprintln!("slot: {e}"),
-                    None => eprintln!("slot: attach without a window"),
-                    Some(Ok(())) => {}
-                },
+                Step::Attach => reattach(&app, &mut surface),
                 Step::Quit => {
                     frontend.stop();
                     return;
@@ -277,11 +393,12 @@ fn android_main(app: AndroidApp) {
                 Step::Nothing => {}
             }
         }
-        drain_input(&app, &mut keys);
-        let playing = matches!(frontend.app().phase(), Phase::Playing { .. });
-        if playing != screen_kept {
-            screen_kept = playing;
-            match playing {
+        drain_input(&app, &mut keys, &mut touch, window);
+        frontend.set_ds_touch(touch.poll());
+        let keep = frontend.app().keeps_screen_on();
+        if keep != screen_kept {
+            screen_kept = keep;
+            match keep {
                 true => app.set_window_flags(
                     WindowManagerFlags::KEEP_SCREEN_ON,
                     WindowManagerFlags::empty(),

@@ -13,12 +13,12 @@ use slot_ui::{
     core_button_legends, date_time_text, default_game_bezel_face, delete_legends, footer_ink,
     gb_cart_shadow, hint_face, icon_face, link_button_legends, menu_detail_face, menu_face, padded,
     photo_face, prompt_legends, quick_description_face, quick_label_face, quick_legend_faces,
-    quick_placeholder_face, quick_pointer_face, quick_value_face, quick_warning_value_face,
-    rebuild_count_face, rebuild_title_face, repair_legends, slot_back, slot_back_light, slot_front,
-    slot_front_light, socket_face, socket_face_text, sticker_face, time_text, title_face,
-    toast_face, update_cart_face, update_legends, wallpaper_face, word_ink, BezelArt, CartFace,
-    GbShell, Icon, LinkBadge, PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen,
-    StickerFields, Toast, UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    quick_pointer_face, quick_value_face, quick_warning_value_face, rebuild_count_face,
+    rebuild_title_face, repair_legends, slot_back, slot_back_light, slot_front, slot_front_light,
+    socket_face, socket_face_text, sticker_face, time_text, title_face, toast_face,
+    update_cart_face, update_legends, wallpaper_face, word_ink, BezelArt, CartFace, GbShell, Icon,
+    LinkBadge, PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields,
+    Toast, UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -28,7 +28,6 @@ use crate::cart_faces::CartFaces;
 use crate::face_builder::FaceBuilder;
 use crate::label_cache::{self, Rebuild};
 use crate::link_art_builder::LinkArtBuilder;
-use crate::link_kind::LinkKind;
 use crate::link_screen::{LinkSprites, Sprite};
 use crate::link_start::{LinkFail, LinkStep};
 use crate::session::Session;
@@ -74,9 +73,7 @@ pub struct Frontend {
     print_stage_asked: bool,
     quick_clock: QuickClock,
     quick_network: QuickClock,
-    quick_romm: [QuickClock; 4],
-    quick_nickname: QuickClock,
-    invite: InviteSync,
+    quick_romm: [QuickClock; 5],
     networks: crate::network_faces::NetworkSync,
     quick_palette: QuickPalette,
     wallpaper: WallpaperSync,
@@ -85,7 +82,6 @@ pub struct Frontend {
     overlay: OverlaySync,
     look: Option<ShelfLook>,
     link_shot: Option<TexId>,
-    link_shot_size: (u32, u32),
     link_shot_shown: bool,
 }
 
@@ -102,14 +98,6 @@ struct QuickClock {
     dim: Option<TexId>,
     lit: Option<TexId>,
     shown: String,
-}
-
-#[derive(Default)]
-struct InviteSync {
-    statics: Option<[Sprite; 3]>,
-    one: Option<TexId>,
-    two: Option<TexId>,
-    shown: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -254,8 +242,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
     }
     for (text, style) in app.studio_wanted_text() {
         let mut face = match style {
-            Style::Heading => slot_ui::heading_face(&text),
-            Style::Digit | Style::DigitOn => menu_face(&text),
+            Style::Heading | Style::Digit | Style::DigitOn => menu_face(&text),
             Style::Detail => menu_detail_face(&text),
         };
         if style == Style::DigitOn {
@@ -361,6 +348,26 @@ fn sync_server(
         PrintArtState::Ready(art) => {
             have.set_paper(compositor, &art);
             app.server_paper_up();
+        }
+    }
+}
+
+fn sync_printout(
+    app: &mut App,
+    compositor: &mut Compositor,
+    tex: Option<crate::print_scene::PrintTextures>,
+) {
+    use crate::print_scene::PrintArtState;
+    let Some(have) = tex.filter(|_| app.printout_open()) else {
+        return;
+    };
+    app.set_printout_tex(have);
+    match app.take_printout_art() {
+        PrintArtState::Pending => {}
+        PrintArtState::Failed => app.printout_art_failed(),
+        PrintArtState::Ready(art) => {
+            have.set_paper(compositor, &art);
+            app.printout_paper_up(art.length());
         }
     }
 }
@@ -593,10 +600,9 @@ impl Frontend {
             .app_mut()
             .set_art_jobs(crate::art::jobs::art_jobs(platform.root().to_path_buf()));
         #[cfg(feature = "romm")]
-        session.app_mut().set_romm_jobs(crate::romm::romm_jobs(
-            platform.root().to_path_buf(),
-            crate::romm::http_api,
-        ));
+        session
+            .app_mut()
+            .set_romm_jobs(crate::romm::romm_jobs(platform.root().to_path_buf()));
         session.app_mut().set_wifi(wifi_worker(platform.root()));
         #[cfg(feature = "device")]
         session
@@ -653,8 +659,6 @@ impl Frontend {
             quick_clock: QuickClock::default(),
             quick_network: QuickClock::default(),
             quick_romm: Default::default(),
-            quick_nickname: Default::default(),
-            invite: Default::default(),
             networks: Default::default(),
             quick_palette: QuickPalette::default(),
             wallpaper: WallpaperSync::default(),
@@ -664,7 +668,6 @@ impl Frontend {
             look: None,
             grounds: None,
             link_shot: None,
-            link_shot_size: (0, 0),
             link_shot_shown: false,
         }
     }
@@ -843,6 +846,20 @@ impl Frontend {
             })
         });
         self.session.app_mut().set_wifi_faces(wifi);
+        let hud_wifi = [0, 1, 2, 3].map(|bars| {
+            let f = slot_ui::wifi_face(bars, slot_ui::HUD_INK);
+            (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
+        });
+        self.session.app_mut().set_hud_wifi_faces(hud_wifi);
+        let mut alert = |ink: [u8; 3]| {
+            let f = slot_ui::alert_face(ink);
+            (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
+        };
+        let footer_alert = [alert(footer_ink(false)), alert(footer_ink(true))];
+        let hud_alert = alert(slot_ui::HUD_INK);
+        self.session
+            .app_mut()
+            .set_alert_faces(footer_alert, hud_alert);
         self.look = Some(ShelfLook {
             slot,
             ds_slot,
@@ -939,7 +956,8 @@ impl Frontend {
 
     fn step_print_stage(&mut self, compositor: &mut Compositor) {
         let app = self.session.app();
-        if !self.print_stage_asked && (matches!(app.phase(), Phase::Shelf) || app.server_open()) {
+        let printing = app.server_open() || app.printout_open();
+        if !self.print_stage_asked && (matches!(app.phase(), Phase::Shelf) || printing) {
             self.print_stage_asked = true;
             let (tx, rx) = std::sync::mpsc::channel();
             let spawned = std::thread::Builder::new()
@@ -965,6 +983,7 @@ impl Frontend {
                 });
                 if self.print_tex.is_none() {
                     self.session.app_mut().server_art_failed();
+                    self.session.app_mut().printout_art_failed();
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => {}
@@ -1042,16 +1061,6 @@ impl Frontend {
         let core_legend_light = pack(faces.core_legend_light);
         let steps = faces.link_steps.into_iter().map(&mut up).collect();
         let fails = faces.link_fails.into_iter().map(&mut up).collect();
-        let fails_wireless = faces
-            .link_fails_wireless
-            .into_iter()
-            .map(|f| f.map(&mut up))
-            .collect();
-        let fail_hints = faces
-            .link_fail_hints
-            .into_iter()
-            .map(|f| f.map(&mut up))
-            .collect();
         if let Some(look) = &mut self.look {
             look.legend = [link_legend.clone(), link_legend_light];
             look.applied = None;
@@ -1081,8 +1090,7 @@ impl Frontend {
         app.set_link_linked_face(linked);
         app.set_link_legend_faces(link_legend);
         app.set_link_step_faces(steps);
-        app.set_link_fail_faces(fails, fail_hints);
-        app.set_link_fail_wireless_faces(fails_wireless);
+        app.set_link_fail_faces(fails);
         app.set_toast_faces(toasts);
     }
 
@@ -1130,8 +1138,7 @@ impl Frontend {
     }
 
     fn grab_link_shot(&mut self, compositor: &mut Compositor) {
-        let app = self.session.app();
-        let open = app.game_menu_open() || app.invite_card().is_some();
+        let open = self.session.app().game_menu_open();
         if !open {
             if self.link_shot_shown {
                 self.link_shot_shown = false;
@@ -1150,24 +1157,17 @@ impl Frontend {
         if rgba.len() < (w * h * 4) as usize {
             return;
         }
-        let tex = match self.link_shot {
-            Some(id) if self.link_shot_size == (w, h) => {
-                compositor.update_texture(id, w, h, &rgba);
-                id
-            }
-            _ => {
-                let id = compositor.create_texture_nearest(w, h, &rgba);
-                self.link_shot = Some(id);
-                self.link_shot_size = (w, h);
-                id
-            }
-        };
+        let tex = upload_rgba_nearest(compositor, &mut self.link_shot, w, h, &rgba);
         self.session.app_mut().set_link_shot(Some(tex));
         self.link_shot_shown = true;
     }
 
     pub fn bottom_source(&self) -> crate::app::BottomSource {
         self.session.app().bottom_source()
+    }
+
+    pub fn focus_glow(&self) -> f32 {
+        self.session.app().focus_glow(crate::screen::Screen::Bottom)
     }
 
     pub fn set_two_panels(&mut self, on: bool) {
@@ -1248,7 +1248,17 @@ impl Frontend {
             let launch = self.session.launches();
             self.picture_is(Picture::Game(launch, frame.cut()), compositor);
             compositor.upload_game(&frame);
+            if let Some(size) = self.ds.keep_companion(&self.session, &frame) {
+                self.session.app_mut().set_companion_picture(Some(size));
+                compositor.set_game_layout(self.session.app().game_layout());
+            }
             crate::latency::taken();
+        }
+        if self.session.app().pokedaisy_seated() {
+            compositor.set_screen_effect(self.session.app().screen_effect());
+        } else {
+            self.ds.drop_companion();
+            self.session.app_mut().set_companion_picture(None);
         }
         self.cart_faces.sync(self.session.app_mut(), compositor);
         sync_clock(self.session.app_mut(), compositor, &mut self.clocks);
@@ -1260,6 +1270,7 @@ impl Frontend {
         sync_studio(self.session.app_mut(), compositor, &mut self.studio_sync);
         self.step_print_stage(compositor);
         sync_server(self.session.app_mut(), compositor, self.print_tex);
+        sync_printout(self.session.app_mut(), compositor, self.print_tex);
         self.gift_boxes.sync(self.session.app_mut(), compositor);
         let stale = self.session.app_mut().take_stale_labels();
         if !stale.is_empty() {
@@ -1281,8 +1292,6 @@ impl Frontend {
         sync_quick_clock(self.session.app_mut(), compositor, &mut self.quick_clock);
         sync_quick_network(self.session.app_mut(), compositor, &mut self.quick_network);
         sync_quick_romm(self.session.app_mut(), compositor, &mut self.quick_romm);
-        sync_quick_nickname(self.session.app_mut(), compositor, &mut self.quick_nickname);
-        sync_invite(self.session.app_mut(), compositor, &mut self.invite);
         self.networks.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
@@ -1490,6 +1499,10 @@ impl Frontend {
         self.ds.last_frame()
     }
 
+    pub fn companion(&self) -> Option<slot_retro::View<'_>> {
+        self.ds.companion()
+    }
+
     pub fn ds_direct(&self) -> bool {
         crate::ds_view::direct(&self.session)
     }
@@ -1506,7 +1519,7 @@ impl Frontend {
         self.session.frames_published()
     }
 
-    pub fn set_ds_touch(&self, at: Option<(u8, u8)>) {
+    pub fn set_ds_touch(&self, at: Option<slot_retro::TouchPoint>) {
         crate::ds_view::set_touch(&self.session, at);
     }
 
@@ -1589,6 +1602,10 @@ impl Frontend {
 
     pub fn stop(&mut self) {
         self.session.app_mut().end_server();
+        self.rest();
+    }
+
+    pub fn rest(&mut self) {
         self.session.app_mut().flush_resume();
         self.session.app_mut().settle_saves();
         self.session.app_mut().clear_loading_mark();
@@ -1648,8 +1665,6 @@ struct UiFaces {
     link_legend_light: Vec<UndoFace>,
     link_steps: Vec<UndoFace>,
     link_fails: Vec<UndoFace>,
-    link_fails_wireless: Vec<Option<UndoFace>>,
-    link_fail_hints: Vec<Option<UndoFace>>,
     toasts: Vec<CartFace>,
     repair: Vec<UndoFace>,
     reset: Vec<UndoFace>,
@@ -1724,18 +1739,7 @@ impl UiFaces {
             link_steps: LinkStep::ALL.iter().map(|s| menu_face(s.line())).collect(),
             link_fails: LinkFail::SHOWN
                 .iter()
-                .map(|f| menu_face(f.line(LinkKind::Cable)))
-                .collect(),
-            link_fails_wireless: LinkFail::SHOWN
-                .iter()
-                .map(|f| {
-                    let line = f.line(LinkKind::Wireless);
-                    (line != f.line(LinkKind::Cable)).then(|| menu_face(line))
-                })
-                .collect(),
-            link_fail_hints: LinkFail::SHOWN
-                .iter()
-                .map(|f| f.hint().map(menu_detail_face))
+                .map(|f| menu_face(f.line()))
                 .collect(),
             toasts: Toast::all().into_iter().map(toast_face).collect(),
             update_legends: update_legends(footer_ink(false)),
@@ -1972,17 +1976,7 @@ fn sync_gallery(app: &mut App, compositor: &mut Compositor, state: &mut Switcher
                 }
             }
             Want::Full if state.full_wanted.as_ref() == Some(&l.path) => {
-                let id = match state.shot {
-                    Some(id) => {
-                        compositor.update_texture(id, l.w, l.h, &l.rgba);
-                        id
-                    }
-                    None => {
-                        let id = compositor.create_texture_nearest(l.w, l.h, &l.rgba);
-                        state.shot = Some(id);
-                        id
-                    }
-                };
+                let id = upload_rgba_nearest(compositor, &mut state.shot, l.w, l.h, &l.rgba);
                 app.set_shot_face(Some((id, l.w, l.h)));
                 state.full_pending = None;
                 if let Some(at) = state.full_asked.take() {
@@ -2106,17 +2100,7 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
                 .2
                 .and_then(|kind| default_game_bezel_face(platform == Console::Gbc, kind, w, h)),
         };
-        let tex = rgba.map(|rgba| match state.tex {
-            Some(id) => {
-                compositor.update_texture(id, w, h, &rgba);
-                id
-            }
-            None => {
-                let id = compositor.create_texture(w, h, &rgba);
-                state.tex = Some(id);
-                id
-            }
-        });
+        let tex = rgba.map(|rgba| upload_rgba(compositor, &mut state.tex, w, h, &rgba));
         app.set_game_bezel(tex);
         state.image = Some(shown);
     }
@@ -2194,7 +2178,8 @@ fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlayS
         }
     }
     let ds_top = ds_top || !crate::overlay::two_screens(platform);
-    compositor.set_overlay(state.shown.map(|s| slot_gfx::Overlay {
+    let shown = state.shown.filter(|_| !app.own_picture());
+    compositor.set_overlay(shown.map(|s| slot_gfx::Overlay {
         full: if ds_top { s.top } else { s.bottom },
         tile: s.tile,
     }));
@@ -2213,18 +2198,9 @@ fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlayS
         if state.labels[at] == label {
             continue;
         }
-        let (dim, lit) = (
-            quick_value_face(&label, false),
-            quick_value_face(&label, true),
-        );
-        let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-        let dim = upload(compositor, &mut state.faces[at].0, dim);
-        let lit = upload(compositor, &mut state.faces[at].1, lit);
-        app.set_quick_overlay_faces(
-            platform,
-            (dim, dim_size.0, dim_size.1),
-            (lit, lit_size.0, lit_size.1),
-        );
+        let (dim, lit) = &mut state.faces[at];
+        let [dim, lit] = quick_value_pair(compositor, dim, lit, &label);
+        app.set_quick_overlay_faces(platform, dim, lit);
         state.labels[at] = label;
     }
 }
@@ -2354,14 +2330,7 @@ fn sync_picking(app: &mut App, compositor: &mut Compositor, state: &mut PickingS
     }
     if n > 1 && app.count_badge_count() != Some(n) {
         let f = slot_ui::count_badge_face(n);
-        let id = match state.badge {
-            Some(id) => {
-                compositor.update_texture(id, f.w, f.h, &f.rgba);
-                id
-            }
-            None => compositor.create_texture(f.w, f.h, &f.rgba),
-        };
-        state.badge = Some(id);
+        let id = upload_rgba(compositor, &mut state.badge, f.w, f.h, &f.rgba);
         app.set_count_badge((id, f.w, f.h), n);
     }
 }
@@ -2384,17 +2353,7 @@ fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut Wallpa
                 .map(|root| root.join("Wallpapers").join(name))
                 .and_then(|path| wallpaper_face(&path, w, h))
             {
-                let id = match state.tex {
-                    Some(id) => {
-                        compositor.update_texture(id, w, h, &rgba);
-                        id
-                    }
-                    None => {
-                        let id = compositor.create_texture(w, h, &rgba);
-                        state.tex = Some(id);
-                        id
-                    }
-                };
+                let id = upload_rgba(compositor, &mut state.tex, w, h, &rgba);
                 app.set_wallpaper(id);
             }
         }
@@ -2406,14 +2365,8 @@ fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut Wallpa
     if state.label == label {
         return;
     }
-    let (dim, lit) = (
-        quick_value_face(&label, false),
-        quick_value_face(&label, true),
-    );
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_wallpaper_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    let [dim, lit] = quick_value_pair(compositor, &mut state.dim, &mut state.lit, &label);
+    app.set_quick_wallpaper_faces(dim, lit);
     state.label = label;
 }
 
@@ -2425,14 +2378,8 @@ fn sync_quick_clock(app: &mut App, compositor: &mut Compositor, state: &mut Quic
     if text == state.shown {
         return;
     }
-    let (dim, lit) = (
-        quick_value_face(&text, false),
-        quick_value_face(&text, true),
-    );
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_clock_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    let [dim, lit] = quick_value_pair(compositor, &mut state.dim, &mut state.lit, &text);
+    app.set_quick_clock_faces(dim, lit);
     state.shown = text;
 }
 
@@ -2444,93 +2391,12 @@ fn sync_quick_network(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     if text == state.shown {
         return;
     }
-    let (dim, lit) = (
-        quick_value_face(&text, false),
-        quick_value_face(&text, true),
-    );
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_network_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    let [dim, lit] = quick_value_pair(compositor, &mut state.dim, &mut state.lit, &text);
+    app.set_quick_network_faces(dim, lit);
     state.shown = text;
 }
 
-fn sync_quick_nickname(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
-    if app.quick_menu().is_none() {
-        return;
-    }
-    let set = app.nickname_set();
-    let text = app.nickname();
-    let key = format!("{}{text}", if set { "+" } else { "-" });
-    if key == state.shown {
-        return;
-    }
-    let face = if set {
-        quick_value_face
-    } else {
-        quick_placeholder_face
-    };
-    let (dim, lit) = (face(&text, false), face(&text, true));
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_nickname_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
-    state.shown = key;
-}
-
-fn sync_invite(app: &mut App, compositor: &mut Compositor, state: &mut InviteSync) {
-    let Some(card) = app.invite_card() else {
-        return;
-    };
-    let key = (card.nickname().to_string(), card.title.clone());
-    if state.shown.as_ref() == Some(&key) {
-        return;
-    }
-    let mut sprite = |f: slot_ui::UndoFace| Sprite {
-        tex: compositor.create_texture(f.w, f.h, &f.rgba),
-        w: f.w,
-        h: f.h,
-    };
-    let [card_sprite, not_now, join] = match state.statics {
-        Some(statics) => statics,
-        None => {
-            let [no, yes] = crate::invite_card::legend_faces();
-            let statics = [
-                sprite(crate::invite_card::card_face()),
-                sprite(no),
-                sprite(yes),
-            ];
-            state.statics = Some(statics);
-            statics
-        }
-    };
-    let (one, two) = (
-        crate::invite_card::line_one_face(&key.0),
-        crate::invite_card::line_two_face(&key.1),
-    );
-    let (one_size, two_size) = ((one.w, one.h), (two.w, two.h));
-    let one = upload(compositor, &mut state.one, one);
-    let two = upload(compositor, &mut state.two, two);
-    app.set_invite_faces(crate::invite_card::InviteFaces {
-        card: card_sprite,
-        line_one: Sprite {
-            tex: one,
-            w: one_size.0,
-            h: one_size.1,
-        },
-        line_two: Sprite {
-            tex: two,
-            w: two_size.0,
-            h: two_size.1,
-        },
-        not_now,
-        join,
-        art: None,
-    });
-    state.shown = Some(key);
-}
-
-fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [QuickClock; 4]) {
+fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [QuickClock; 5]) {
     if app.quick_menu().is_none() {
         return;
     }
@@ -2538,7 +2404,7 @@ fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [Quic
     if texts.iter().zip(state.iter()).all(|(t, s)| *t == s.shown) {
         return;
     }
-    let mut faces = [None; 4];
+    let mut faces = [None; 5];
     for ((text, slot), face) in texts
         .into_iter()
         .zip(state.iter_mut())
@@ -2548,14 +2414,12 @@ fn sync_quick_romm(app: &mut App, compositor: &mut Compositor, state: &mut [Quic
             slot.shown = text;
             continue;
         }
-        let (dim, lit) = (
-            quick_value_face(&text, false),
-            quick_value_face(&text, true),
-        );
-        let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-        let dim = upload(compositor, &mut slot.dim, dim);
-        let lit = upload(compositor, &mut slot.lit, lit);
-        *face = Some([(dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1)]);
+        *face = Some(quick_value_pair(
+            compositor,
+            &mut slot.dim,
+            &mut slot.lit,
+            &text,
+        ));
         slot.shown = text;
     }
     app.set_quick_romm_faces(faces);
@@ -2569,23 +2433,16 @@ fn sync_quick_palette(app: &mut App, compositor: &mut Compositor, state: &mut Qu
     if text == state.shown {
         return;
     }
-    let (dim, lit) = (quick_value_face(text, false), quick_value_face(text, true));
-    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
-    let dim = upload(compositor, &mut state.dim, dim);
-    let lit = upload(compositor, &mut state.lit, lit);
-    app.set_quick_palette_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    let [dim, lit] = quick_value_pair(compositor, &mut state.dim, &mut state.lit, text);
+    app.set_quick_palette_faces(dim, lit);
     state.shown = text;
 }
 
 const BUNDLED_LOGO: &[u8] = include_bytes!("../../../card/System/bootlogo.bmp");
 
-fn bundled_logo() -> (CartFace, [f32; 4]) {
+pub(crate) fn bundled_logo() -> (CartFace, [f32; 4]) {
     let Some(bmp) = crate::bootlogo::decode(BUNDLED_LOGO) else {
-        let face = CartFace {
-            rgba: Vec::new(),
-            w: 0,
-            h: 0,
-        };
+        let face = CartFace::default();
         return (face, [0.0, 0.0, 0.0, 1.0]);
     };
     let ground = bmp.rgb.first().copied().unwrap_or([0, 0, 0]);
@@ -2762,19 +2619,19 @@ fn sync_core_picker(
 struct BoxArtSync {
     loader: Option<crate::box_art::BoxArtLoader>,
     asked: Option<(slot_store::Platform, String)>,
-    tex: [Option<TexId>; 2],
+    tex: [Option<TexId>; 3],
 }
 
 fn sync_box_art(app: &mut App, compositor: &mut Compositor, sync: &mut BoxArtSync) {
     if !app.two_panels() {
         return;
     }
-    let seated = app.seated_cart().cloned();
-    let want = seated.as_ref().map(|c| (c.platform, c.stem.clone()));
+    let shown = app.top_art_cart().cloned();
+    let want = shown.as_ref().map(|c| (c.platform, c.stem.clone()));
     if want != sync.asked {
         sync.asked = want;
         app.set_box_art(None);
-        if let (Some(cart), Some(root)) = (seated, app.root().map(|r| r.to_path_buf())) {
+        if let (Some(cart), Some(root)) = (shown, app.root().map(|r| r.to_path_buf())) {
             sync.loader
                 .get_or_insert_with(crate::box_art::BoxArtLoader::spawn)
                 .request(root, cart);
@@ -2786,15 +2643,27 @@ fn sync_box_art(app: &mut App, compositor: &mut Compositor, sync: &mut BoxArtSyn
     if sync.asked.as_ref() != Some(&(art.platform, art.stem.clone())) {
         return;
     }
-    let [box_tex, logo_tex] = &mut sync.tex;
+    let title = match art.logo {
+        Some(_) => None,
+        None => app
+            .top_art_cart()
+            .filter(|c| c.stem == art.stem && c.platform == art.platform)
+            .map(|c| slot_ui::title_line_face(&slot_ui::label_text(c))),
+    };
+    let [box_tex, logo_tex, title_tex] = &mut sync.tex;
     let mut up = |image: Option<crate::box_art::Image>, slot: &mut Option<TexId>| {
         image.map(|(w, h, rgba)| (upload_rgba(compositor, slot, w, h, &rgba), w, h))
     };
     let boxed = up(art.boxed, box_tex);
     let logo = up(art.logo, logo_tex);
+    let title = title.map(|f| {
+        let (w, h) = (f.w, f.h);
+        (upload(compositor, title_tex, f), w, h)
+    });
     app.set_box_art(Some(crate::app::BoxArtFaces {
         boxed,
         logo,
+        title,
         stem: art.stem,
         platform: art.platform,
     }));
@@ -2802,6 +2671,19 @@ fn sync_box_art(app: &mut App, compositor: &mut Compositor, sync: &mut BoxArtSyn
 
 fn upload(compositor: &mut Compositor, slot: &mut Option<TexId>, face: slot_ui::UndoFace) -> TexId {
     upload_rgba(compositor, slot, face.w, face.h, &face.rgba)
+}
+
+fn quick_value_pair(
+    compositor: &mut Compositor,
+    dim: &mut Option<TexId>,
+    lit: &mut Option<TexId>,
+    text: &str,
+) -> [(TexId, u32, u32); 2] {
+    [(dim, false), (lit, true)].map(|(slot, lit)| {
+        let face = quick_value_face(text, lit);
+        let (w, h) = (face.w, face.h);
+        (upload(compositor, slot, face), w, h)
+    })
 }
 
 fn upload_hand(
@@ -2855,40 +2737,43 @@ fn upload_rgba(
     h: u32,
     rgba: &[u8],
 ) -> TexId {
+    upload_with(compositor, slot, w, h, rgba, Compositor::create_texture)
+}
+
+fn upload_rgba_nearest(
+    compositor: &mut Compositor,
+    slot: &mut Option<TexId>,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+) -> TexId {
+    upload_with(
+        compositor,
+        slot,
+        w,
+        h,
+        rgba,
+        Compositor::create_texture_nearest,
+    )
+}
+
+fn upload_with(
+    compositor: &mut Compositor,
+    slot: &mut Option<TexId>,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+    create: fn(&mut Compositor, u32, u32, &[u8]) -> TexId,
+) -> TexId {
     match *slot {
         Some(id) => {
             compositor.update_texture(id, w, h, rgba);
             id
         }
         None => {
-            let id = compositor.create_texture(w, h, rgba);
+            let id = create(compositor, w, h, rgba);
             *slot = Some(id);
             id
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn toggling_stretch_does_not_change_the_bezel_key() {
-        assert_eq!(
-            bezel_key(&BezelPick::None, Some(BezelArt::Default), None),
-            None
-        );
-        assert_eq!(
-            bezel_key(&BezelPick::Default, None, Some(BezelArt::Default)),
-            Some(BezelArt::Default)
-        );
-        assert_eq!(
-            bezel_key(
-                &BezelPick::Default,
-                Some(BezelArt::Fit3x2),
-                Some(BezelArt::Default)
-            ),
-            Some(BezelArt::Fit3x2)
-        );
     }
 }

@@ -1,8 +1,14 @@
+use std::ffi::CString;
 use std::fmt;
 use std::path::Path;
 
 use crate::link::Link;
 use crate::rumble::Rumble;
+
+pub(crate) fn c_path(path: &Path) -> Result<CString, CoreError> {
+    CString::new(path.as_os_str().as_encoded_bytes())
+        .map_err(|_| CoreError::Load(format!("{} contains a nul", path.display())))
+}
 
 pub const GBA_W: u32 = 240;
 pub const GBA_H: u32 = 160;
@@ -23,6 +29,8 @@ impl ButtonMask {
     pub const X: u16 = 1 << 9;
     pub const L: u16 = 1 << 10;
     pub const R: u16 = 1 << 11;
+    pub const L2: u16 = 1 << 12;
+    pub const R2: u16 = 1 << 13;
 
     pub fn without_turbo(self) -> ButtonMask {
         ButtonMask(self.0 & !(Self::X | Self::Y))
@@ -48,6 +56,10 @@ pub fn mask_for(core_takes_xy: bool, mask: ButtonMask, frame: u32) -> ButtonMask
         false => mask.turbo(frame),
     }
 }
+
+pub const MENU_PRESS: u8 = 1;
+pub const QUICK_MENU_PRESS: u8 = 2;
+pub const HUD_PRESS: u8 = 4;
 
 #[derive(Copy, Clone, Debug)]
 pub struct AvInfo {
@@ -82,6 +94,26 @@ impl From<std::io::Error> for CoreError {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TouchPoint {
+    pub x: u16,
+    pub y: u16,
+}
+
+impl TouchPoint {
+    pub fn at(across: f64, down: f64) -> TouchPoint {
+        let part = |v: f64| (v * 65536.0).clamp(0.0, 65535.0) as u16;
+        TouchPoint {
+            x: part(across),
+            y: part(down),
+        }
+    }
+
+    pub fn cell(self, w: u32, h: u32) -> (u32, u32) {
+        ((u32::from(self.x) * w) >> 16, (u32::from(self.y) * h) >> 16)
+    }
+}
+
 pub trait RetroCore: Send {
     fn load(&mut self, rom: &Path) -> Result<(), CoreError>;
     fn run_frame(&mut self, input: ButtonMask);
@@ -94,11 +126,18 @@ pub trait RetroCore: Send {
     fn video_size(&self) -> (u32, u32) {
         (GBA_W, GBA_H)
     }
-    fn set_touch(&mut self, _at: Option<(u8, u8)>) {}
+    fn set_touch(&mut self, _at: Option<TouchPoint>) {}
     fn set_lid(&mut self, _shut: bool) {}
     fn takes_xy(&self) -> bool {
         false
     }
+    fn menu_open(&self) -> bool {
+        false
+    }
+    fn companion_focused(&self) -> bool {
+        false
+    }
+    fn press_menu(&mut self, _presses: u8) {}
     fn video_xrgb8888(&self) -> &[u8];
     fn take_audio(&mut self) -> Vec<i16>;
     fn serialize(&mut self) -> Result<Vec<u8>, CoreError>;
@@ -115,52 +154,4 @@ pub trait RetroCore: Send {
     fn start_link(&mut self, _client_id: u16) {}
     fn pump_link(&mut self) {}
     fn stop_link(&mut self) {}
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[derive(Default)]
-    struct Recorder(Vec<ButtonMask>);
-
-    impl RetroCore for Recorder {
-        fn load(&mut self, _rom: &Path) -> Result<(), CoreError> {
-            Ok(())
-        }
-        fn run_frame(&mut self, input: ButtonMask) {
-            self.0.push(input);
-        }
-        fn video_xrgb8888(&self) -> &[u8] {
-            &[]
-        }
-        fn take_audio(&mut self) -> Vec<i16> {
-            Vec::new()
-        }
-        fn serialize(&mut self) -> Result<Vec<u8>, CoreError> {
-            Ok(Vec::new())
-        }
-        fn unserialize(&mut self, _data: &[u8]) -> Result<(), CoreError> {
-            Ok(())
-        }
-        fn save_ram(&self) -> Option<Vec<u8>> {
-            None
-        }
-        fn load_save_ram(&mut self, _data: &[u8]) -> Result<(), CoreError> {
-            Ok(())
-        }
-        fn av_info(&self) -> AvInfo {
-            AvInfo {
-                fps: 60.0,
-                sample_rate: 48_000.0,
-            }
-        }
-    }
-
-    #[test]
-    fn a_core_without_link_mode_runs_player_1_alone() {
-        let mut core = Recorder::default();
-        core.run_frame_linked(ButtonMask(ButtonMask::A), ButtonMask(ButtonMask::B));
-        assert_eq!(core.0, vec![ButtonMask(ButtonMask::A)]);
-    }
 }

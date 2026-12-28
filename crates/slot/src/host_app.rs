@@ -139,13 +139,16 @@ impl ApplicationHandler for Slot {
     }
 }
 
-fn touch_at(panel: (u32, u32), x: f64, y: f64) -> Option<(u8, u8)> {
+fn touch_at(panel: (u32, u32), x: f64, y: f64) -> Option<slot_retro::TouchPoint> {
     let [rx, ry, rw, rh] = ds_rect(panel);
     let (u, v) = ((x - rx as f64) / rw as f64, (y - ry as f64) / rh as f64);
     if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
         return None;
     }
-    Some(((u * 256.0) as u8, (v * 192.0) as u8))
+    Some(slot_retro::TouchPoint::at(
+        u + 0.5 / rw as f64,
+        v + 0.5 / rh as f64,
+    ))
 }
 
 fn draw_both(
@@ -160,6 +163,10 @@ fn draw_both(
         pass.set_grade(compositor.grade());
         pass.upload(frame);
     }
+    if let Some(view) = frontend.companion() {
+        pass.set_grade(compositor.grade());
+        pass.upload_companion(view.w, view.h, view.px);
+    }
     surface.swap()?;
     surface.select_panel(1)?;
     let panel = surface.window_size();
@@ -168,7 +175,11 @@ fn draw_both(
         BottomSource::DsScreen if frontend.ds_frame().is_some() => {
             pass.draw_screen_powered(DsScreen::Bottom, panel, frontend.screen_power())
         }
-        BottomSource::DsScreen | BottomSource::Black => pass.clear(panel),
+        BottomSource::Companion if frontend.companion().is_some() => {
+            pass.draw_companion(panel, frontend.screen_power());
+            pass.draw_border(panel, frontend.focus_glow());
+        }
+        BottomSource::DsScreen | BottomSource::Companion | BottomSource::Black => pass.clear(panel),
     }
     let swapped = surface.swap();
     surface.select_panel(0)?;

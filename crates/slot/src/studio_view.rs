@@ -145,15 +145,9 @@ fn text(text: impl Into<String>, style: Style, align: Align, x: f32, y: f32, alp
 }
 
 fn preset_name(color: [u8; 3], finish: ShellFinish) -> Option<&'static str> {
-    shell_presets().into_iter().find_map(|(name, s)| {
-        let same = matches!(
-            (s.finish, finish),
-            (slot_ui::Finish::Solid, ShellFinish::Solid)
-                | (slot_ui::Finish::Translucent, ShellFinish::Clear)
-                | (slot_ui::Finish::Glitter, ShellFinish::Glitter)
-        );
-        (same && s.colour == color).then_some(name)
-    })
+    shell_presets()
+        .into_iter()
+        .find_map(|(name, s)| (s.finish.stored() == finish && s.colour == color).then_some(name))
 }
 
 fn shell_name(shell: Option<ShellChoice>) -> String {
@@ -679,6 +673,14 @@ pub fn tray(canvas_w: f32, cart: &slot_store::Cart) -> Tray {
         printer_x,
         printer_w,
     }
+}
+
+pub fn peel_well(cart: &slot_store::Cart) -> (f32, [u32; 4]) {
+    let scale = match cart.platform {
+        Platform::Gb | Platform::Gbc => 0.72,
+        _ => 1.0,
+    };
+    (scale, well_of(cart))
 }
 
 pub fn well_of(cart: &slot_store::Cart) -> [u32; 4] {

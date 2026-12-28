@@ -44,7 +44,7 @@ pub use core::{
     core_for_platform, read_selected_cores, write_selected_core, Core, SELECTED_CORE_FILE,
 };
 pub use gb_palette::{GbColors, GbPalette};
-pub use gba::{header_clean, header_code, header_title, header_title_code};
+pub use gba::{header_clean, header_code, header_title_code};
 pub use guides::{
     decode_guide, find_guide, read_guide, read_guide_spot, write_guide_spot, GuideSpot, GUIDES_DIR,
     GUIDE_SPOTS_FILE,
@@ -53,19 +53,18 @@ pub use guides::{
 pub use nds_header::{read_banner, NdsBanner};
 pub use overlay::{overlay_entries, OverlayEntry, OverlayPart};
 pub use platform::Platform;
-pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};
+pub use ring::{is_stamp, migrate_state_names, StateEntry, StateRing, BACKUP_DIR, RING_MAX};
 pub use scan::{
-    clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
-    StoreError,
+    card_name_fault, clean_label, folded, games_dir, initial, is_hidden, label_tags, listing, scan,
+    scan_platform, sort_key, CardNameFault, Cart, StoreError,
 };
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
-    legacy_turbo_off, read_slot_state, write_slot_state, Appearance, BezelPick, Blending, Recent,
-    Scale, Shader, ShelfMode, SlotState, Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX,
-    BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, FF_SPEED_DEFAULT, RECENTS_MAX,
-    SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
+    legacy_turbo_off, read_slot_state, write_slot_state, Appearance, BezelPick, Recent, Scale,
+    Shader, ShelfMode, SlotState, Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX,
+    BRIGHTNESS_MAX, DIM_MAX, FF_SPEED_DEFAULT, RECENTS_MAX, SUNLIGHT_MAX, VOLUME_MAX,
 };
 pub use stamp::{
-    civil_from_days, days_from_civil, days_in_month, format_stamp, parse_stamp, stamp_now,
+    civil_from_days, days_from_civil, days_in_month, format_stamp, parse_stamp, stamp_now, DAY,
 };
 pub use zone::Zone;

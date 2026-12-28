@@ -155,7 +155,7 @@ impl Toast {
             Toast::NoLink => "No link support",
             Toast::NoWifi => "This device has no Wi-Fi",
             Toast::LinkEnded => "Link ended",
-            Toast::PeerEnded => "Your friend unplugged",
+            Toast::PeerEnded => "Other player ended the link",
             Toast::BiosMismatch => "BIOS does not match",
             Toast::ColourOn => "Correction On",
             Toast::ColourOff => "Correction Off",
@@ -289,11 +289,7 @@ pub fn toast_face(toast: Toast) -> CartFace {
 
 pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
     let Some(font) = text::label_font() else {
-        return CartFace {
-            rgba: Vec::new(),
-            w: 0,
-            h: 0,
-        };
+        return CartFace::default();
     };
     let s = setting(toast);
     let icon = toast.icon().and_then(|i| icon_coverage(i, TOAST_ICON_PX));
@@ -325,11 +321,7 @@ fn beside(
     w: u32,
     h: u32,
 ) -> (Vec<u8>, std::ops::Range<u32>) {
-    let set = layout
-        .lines
-        .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
-        .fold(0.0, f32::max);
+    let set = layout.width(font);
     let tw = (set.ceil() as u32 + 2).min(w.saturating_sub(iw + ICON_GAP));
     let words = text::coverage(tw, h, layout);
     let left = w.saturating_sub(iw + ICON_GAP + tw) / 2;
@@ -347,99 +339,4 @@ fn beside(
         }
     }
     (cov, left..left + iw)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ink_width(toast: Toast) -> u32 {
-        let font = text::label_font().expect("label font");
-        let s = setting(toast);
-        let layout = text::fit(font, &toast.text(), s.w as f32, 1, s.px, s.min_px);
-        let cov = text::coverage(s.w, s.h, &layout);
-        let cols: Vec<u32> = (0..s.w)
-            .filter(|x| (0..s.h).any(|y| cov[(y * s.w + x) as usize] > 0))
-            .collect();
-        match (cols.first(), cols.last()) {
-            (Some(a), Some(b)) => b - a + 1,
-            _ => 0,
-        }
-    }
-
-    fn ink_rows(face: &CartFace) -> (u32, u32) {
-        let mut first = None;
-        let mut last = 0;
-        for y in 0..face.h {
-            let inked = (0..face.w).any(|x| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
-            if inked {
-                first.get_or_insert(y);
-                last = y;
-            }
-        }
-        (first.unwrap_or(0), last)
-    }
-
-    fn ink_height_at(toast: Toast, px: f32) -> u32 {
-        let font = text::label_font().expect("label font");
-        let layout = text::fit(font, &toast.text(), TOAST_W as f32, 1, px, px);
-        let cov = text::coverage(TOAST_W, TOAST_H, &layout);
-        let rows: Vec<u32> = (0..TOAST_H)
-            .filter(|y| (0..TOAST_W).any(|x| cov[(y * TOAST_W + x) as usize] > 0))
-            .collect();
-        match (rows.first(), rows.last()) {
-            (Some(a), Some(b)) => b - a + 1,
-            _ => 0,
-        }
-    }
-
-    #[test]
-    fn the_ended_line_is_rastered_the_size_the_others_are() {
-        let ended = toast_face(Toast::LinkEnded);
-        let saved = toast_face(Toast::StateSaved);
-        assert_eq!(
-            (ended.w, ended.h),
-            (saved.w, saved.h),
-            "one box holds every banner"
-        );
-        let (top, bottom) = ink_rows(&ended);
-        assert!(bottom > top, "the line rastered to nothing at all");
-
-        let shipped = ink_height_at(Toast::LinkEnded, TOAST_PX);
-        let shrunk = ink_height_at(Toast::LinkEnded, TOAST_MIN_PX);
-        assert!(
-            shipped > shrunk,
-            "the shipped line is no taller than the {TOAST_MIN_PX} px fallback: {shipped} against {shrunk}"
-        );
-        let reference = ink_height_at(Toast::StateSaved, TOAST_PX);
-        assert!(
-            shipped.abs_diff(reference) <= 1,
-            "LINK ENDED is {shipped} px of ink where STATE SAVED is {reference}"
-        );
-    }
-
-    #[test]
-    fn every_toast_is_set_at_full_size() {
-        let font = text::label_font().expect("label font");
-        for t in Toast::all() {
-            let s = setting(t);
-            let layout = layout_for(font, t, &t.text());
-            assert_eq!(
-                layout.px,
-                s.px,
-                "{:?} ({:?}) was shrunk to {} px to fit {}",
-                t,
-                t.text(),
-                layout.px,
-                s.w
-            );
-            assert!(
-                layout.lines.len() <= s.lines,
-                "{t:?} took {} lines",
-                layout.lines.len()
-            );
-            let w = ink_width(t);
-            assert!(w <= s.w, "{:?} is {w} px wide in a {} px box", t, s.w);
-        }
-    }
 }

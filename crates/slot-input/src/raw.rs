@@ -19,6 +19,11 @@ pub enum Btn {
     VolDown,
     Power,
     Lid,
+    F1,
+    F2,
+    Lc,
+    Rc,
+    Logo,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]

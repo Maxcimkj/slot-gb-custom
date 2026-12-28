@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use slot_gfx::{Canvas, GameLayout, Sizing, OUT_H, OUT_W, WHOLE_TEXTURE};
+use slot_gfx::{basic_panel, Canvas, GameLayout, Sizing, OUT_H, OUT_W, WHOLE_TEXTURE};
 use slot_input::{Action, Btn, RawEvent, MENU_DOUBLE_TAP_MS, MUTE_CHORD_MS};
 use slot_power::{Battery, Charge, LedState, LidPolicy, Power, RepairResult};
 use slot_retro::LinkChannel;
@@ -24,15 +24,12 @@ use slot_ui::{
 use crate::art::jobs::{no_art_jobs, ArtEvent, ArtJob, ArtJobs};
 use crate::art::make::Kind as ArtKind;
 use crate::audio::Sfx;
-use crate::ble::{Ble, BleWant, Heard};
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
-use crate::invite::{best_host, worth_a_look, Advert, Spot};
-use crate::invite_card::{InviteCard, InviteFaces};
 use crate::link_kind::{link_carried, link_dual, link_kind, serial_option, LinkKind};
-use crate::link_radio::{radio_jobs, HostAp, LinkRole, RadioJob, RadioJobs, RadioRole};
+use crate::link_radio::{radio_jobs, LinkRole, RadioJob, RadioJobs};
 use crate::link_screen::LinkSprites;
 use crate::link_start::{link_port, LinkFail, LinkProgress, LinkStarter, LinkStep};
 use crate::loading_mark::LoadingMark;
@@ -69,14 +66,8 @@ fn hide_empty_pages(mut hidden: Vec<QuickRow>) -> Vec<QuickRow> {
     }
 }
 
-pub const ANDROID_HIDDEN: [QuickRow; 6] = [
-    QuickRow::Wifi,
-    QuickRow::DateTime,
-    QuickRow::Nickname,
-    QuickRow::CheckUpdates,
-    QuickRow::Brightness,
-    QuickRow::PlayBrightness,
-];
+pub const ANDROID_HIDDEN: [QuickRow; 3] =
+    [QuickRow::Wifi, QuickRow::DateTime, QuickRow::CheckUpdates];
 pub const CLASH_MARK: &str = "!";
 
 #[derive(Copy, Clone, Debug)]
@@ -116,8 +107,9 @@ const PEEK_IN_MS: Millis = 120;
 const PEEK_HOLD_MS: Millis = 680;
 const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
+const FOCUS_HOLD_MS: f64 = 200.0;
+const FOCUS_FADE_MS: f64 = 400.0;
 const SETTLED_MS: Millis = 10_000;
-const BLE_WARM_MS: Millis = 5_000;
 const CARD_CHECK_MS: Millis = 2_000;
 
 const BATTERY_CRITICAL: u8 = 5;
@@ -271,31 +263,6 @@ struct LinkStarting {
     client_id: u16,
 }
 
-struct Prejoin {
-    session: u16,
-    ap: HostAp,
-    starter: Option<LinkStarter>,
-    accepted_at: Option<Millis>,
-    go_since: Option<Millis>,
-}
-
-type GameKnown = (u32, Vec<(Core, u32)>);
-
-struct GameFacts {
-    rom: PathBuf,
-    rx: std::sync::mpsc::Receiver<Option<GameKnown>>,
-    known: Option<GameKnown>,
-}
-
-type LinkSpawn = Box<dyn FnMut(RadioRole, u16, bool) -> LinkStarter + Send>;
-
-type BiosList = Vec<(Platform, Core, u32)>;
-
-struct ListenBios {
-    rx: std::sync::mpsc::Receiver<BiosList>,
-    known: Option<BiosList>,
-}
-
 struct Reload {
     stem: String,
     role: LinkRow,
@@ -303,7 +270,6 @@ struct Reload {
     from: LinkKind,
     from_serial: &'static str,
     fallback: bool,
-    join: Option<HostAp>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -411,12 +377,11 @@ impl LinkLegend {
 
 const ROMM_HOST_SHOWN: usize = 28;
 const ROMM_POLL_MS: Millis = 30_000;
+const SYNC_HOLD_MS: Millis = 5_000;
 
 pub const LINKED_HOLD_MS: Millis = 1000;
 
-pub const UNPLUG_HOLD_MS: Millis = slot_ui::HUD_MS;
-
-pub const RADIO_BYE_MS: Millis = 250;
+pub const UNPLUG_HOLD_MS: Millis = 420;
 
 pub type NameFace = (String, [(TexId, u32, u32); 2]);
 
@@ -424,6 +389,7 @@ pub type NameFace = (String, [(TexId, u32, u32); 2]);
 pub struct BoxArtFaces {
     pub boxed: Option<(TexId, u32, u32)>,
     pub logo: Option<(TexId, u32, u32)>,
+    pub title: Option<(TexId, u32, u32)>,
     pub stem: String,
     pub platform: Platform,
 }
@@ -431,6 +397,7 @@ pub struct BoxArtFaces {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BottomSource {
     DsScreen,
+    Companion,
     Compositor,
     Black,
 }
@@ -481,6 +448,10 @@ pub enum Phase {
     Unwrap {
         stem: String,
     },
+    Apps {
+        at: usize,
+        choosing: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -508,7 +479,6 @@ pub enum KeyboardFor {
     NetworkName,
     RommServer,
     RommPort,
-    Nickname,
 }
 
 pub struct NetLegends {
@@ -519,6 +489,10 @@ pub struct NetLegends {
     pub retry: [(TexId, u32); 2],
     pub disconnect: [(TexId, u32); 2],
     pub forget: [(TexId, u32); 2],
+    pub edit: [(TexId, u32); 2],
+    pub done: [(TexId, u32); 2],
+    pub show: [(TexId, u32); 2],
+    pub hide: [(TexId, u32); 2],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -694,20 +668,10 @@ pub struct App {
     link_loaded: Option<&'static str>,
     link_reload: Option<(String, &'static str)>,
     reload: Option<Reload>,
-    link_core: Option<Core>,
-    link_kind_once: Option<LinkKind>,
-    invite_return: Option<crate::editing::Seat>,
-    join_later: Option<Heard>,
-    switch_back: bool,
-    reloading_back: bool,
-    joined_link: bool,
-    radio_bye: Option<Millis>,
     link_menu_faces: Vec<(TexId, u32, u32)>,
     link_linked_face: Option<(TexId, u32, u32)>,
     link_step_faces: Vec<(TexId, u32, u32)>,
     link_fail_faces: Vec<(TexId, u32, u32)>,
-    link_fail_wireless_faces: Vec<Option<(TexId, u32, u32)>>,
-    link_fail_hint_faces: Vec<Option<(TexId, u32, u32)>>,
     link_legend_faces: Vec<(TexId, u32)>,
     starting: Option<LinkStarting>,
     link_transport: Option<(u16, Box<dyn LinkChannel>)>,
@@ -732,30 +696,14 @@ pub struct App {
     vol_before: Vec<(u8, bool, Millis)>,
     snapshot: Option<Box<dyn Snapshot>>,
     core: Core,
+    companion_picture: Option<(u32, u32)>,
+    companion_focused: Option<bool>,
+    focus_at: Option<f64>,
     colour_pending: Option<bool>,
     palette_live: bool,
     palette_pending: Option<GbColors>,
     sunlight_manual: Option<u8>,
     link_player: Option<u8>,
-    join_target: Option<HostAp>,
-    ble: Box<dyn Ble>,
-    ble_on: bool,
-    ble_warm: bool,
-    ble_warm_at: Option<Millis>,
-    heard: HashMap<u16, Heard>,
-    first_heard: HashMap<u16, Millis>,
-    session: Option<u16>,
-    hosted: Option<HostAp>,
-    join_wait: Option<Millis>,
-    facts: Option<GameFacts>,
-    link_spawn: LinkSpawn,
-    prejoin: Option<Prejoin>,
-    invite: Option<InviteCard>,
-    ignored: HashSet<u16>,
-    finder: Option<crate::invite_find::GameFinder>,
-    looked: HashMap<u16, Option<String>>,
-    finding: Option<(u16, u32)>,
-    invite_faces: Option<InviteFaces>,
     platform: Platform,
     named_core: bool,
     video_mode: VideoMode,
@@ -772,8 +720,7 @@ pub struct App {
     quick_clock_faces: Option<[(TexId, u32, u32); 2]>,
     quick_wallpaper_faces: Option<[(TexId, u32, u32); 2]>,
     quick_network_faces: Option<[(TexId, u32, u32); 2]>,
-    quick_romm_faces: [Option<[(TexId, u32, u32); 2]>; 4],
-    quick_nickname_faces: Option<[(TexId, u32, u32); 2]>,
+    quick_romm_faces: [Option<[(TexId, u32, u32); 2]>; 5],
     seated_platform: Option<Platform>,
     pub romm: crate::romm::RommConf,
     quick_palette_faces: Option<[(TexId, u32, u32); 2]>,
@@ -846,13 +793,17 @@ pub struct App {
     romm_jobs: Box<dyn RommJobs>,
     romm_poll_at: Millis,
     romm_open: bool,
+    sync_hold: Option<(std::path::PathBuf, Millis)>,
+    post_sync: Option<crate::romm::SyncAsk>,
     romm_carts: Option<Vec<Cart>>,
     romm_gifts: Vec<(Platform, String)>,
     gifts: crate::romm::Gifts,
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
+    unwrap_ink: Option<TexId>,
     romm_note: Option<String>,
     romm_online: bool,
+    romm_wifi_up: bool,
     pair_screen: PairScreen,
     pair_faces: Option<PairFaces>,
     fetch_art: Option<FetchArt>,
@@ -860,6 +811,7 @@ pub struct App {
     wifi_boot_blocked: bool,
     wifi_probe: Option<(PathBuf, Millis)>,
     on_android: bool,
+    away: bool,
     core_stale: bool,
     studio_saving: Option<String>,
     studio_write: Option<(std::thread::JoinHandle<bool>, Box<crate::studio::Studio>)>,
@@ -869,6 +821,9 @@ pub struct App {
     joined_hidden: Option<(String, bool)>,
     wifi_bars: u8,
     wifi_faces: Option<[[slot_ui::NetFace; 4]; 2]>,
+    hud_wifi_faces: Option<[slot_ui::NetFace; 4]>,
+    alert_faces: Option<([slot_ui::NetFace; 2], slot_ui::NetFace)>,
+    romm_issues: Vec<crate::romm::RommIssue>,
     wifi_sampled: Millis,
     wifi_scanning: bool,
     keyboard: Option<(slot_ui::Keyboard, KeyboardFor)>,
@@ -908,10 +863,13 @@ pub struct App {
     studio_applied: bool,
     studio: Option<crate::studio::Studio>,
     server: Option<ServerSession>,
+    printout: Option<crate::print_scene::Printout>,
     server_net: ServerNet,
     print_cues: Vec<Cue>,
     rescanned: bool,
     stale_labels: Vec<Cart>,
+    apps: crate::apps::Apps,
+    rescan: crate::rescan::Rescan,
     fetch_landed: Vec<ArtLanded>,
     fetch_relabeled: usize,
     art_pending: usize,
@@ -951,8 +909,6 @@ pub struct App {
     guide: Option<(Guide, PathBuf)>,
     guide_hint_faces: Vec<TexId>,
     guide_help_face: Option<((TexId, u32, u32), TexId)>,
-    listening: bool,
-    listen_bios: Option<ListenBios>,
 }
 
 const FACE_AHEAD: i32 = 8;
@@ -991,20 +947,22 @@ fn shelves_of(carts: Vec<Cart>, collections: usize) -> Vec<(Rack, Shelf)> {
 
 const SHELF_FALLBACK_WALLPAPER: &str = "default";
 
+fn stem_is(file: &str, key: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(key))
+}
+
+fn by_name(a: &Cart, b: &Cart) -> std::cmp::Ordering {
+    (slot_store::sort_key(&a.stem), a.platform as u8)
+        .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
+}
+
 fn wallpaper_of_rack(rack: Rack, files: &[String]) -> Option<String> {
     std::iter::once(rack)
         .chain(rack.platform().map(|p| Rack::Of(p.hardware())))
         .map(|rack| rack.key())
         .chain(std::iter::once(SHELF_FALLBACK_WALLPAPER.to_owned()))
-        .find_map(|key| {
-            files
-                .iter()
-                .find(|file| {
-                    file.rsplit_once('.')
-                        .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(&key))
-                })
-                .cloned()
-        })
+        .find_map(|key| files.iter().find(|file| stem_is(file, &key)).cloned())
 }
 
 const PLACEHOLDER_BEZEL: [f32; 4] = [50.0 / 255.0, 205.0 / 255.0, 50.0 / 255.0, 1.0];
@@ -1074,13 +1032,17 @@ impl App {
             romm_jobs: no_romm_jobs(),
             romm_poll_at: 0,
             romm_open: false,
+            sync_hold: None,
+            post_sync: None,
             romm_carts: None,
             romm_gifts: Vec::new(),
             gifts: crate::romm::Gifts::default(),
             unwrap_scene: None,
             unwrap_tex: None,
+            unwrap_ink: None,
             romm_note: None,
             romm_online: false,
+            romm_wifi_up: false,
             pair_screen: PairScreen::Starting,
             pair_faces: None,
             fetch_art: None,
@@ -1088,6 +1050,7 @@ impl App {
             wifi_boot_blocked: false,
             wifi_probe: None,
             on_android: false,
+            away: false,
             core_stale: false,
             studio_saving: None,
             studio_write: None,
@@ -1097,6 +1060,9 @@ impl App {
             joined_hidden: None,
             wifi_bars: 3,
             wifi_faces: None,
+            hud_wifi_faces: None,
+            alert_faces: None,
+            romm_issues: Vec::new(),
             wifi_sampled: 0,
             wifi_scanning: false,
             keyboard: None,
@@ -1136,10 +1102,13 @@ impl App {
             studio_applied: false,
             studio: None,
             server: None,
+            printout: None,
             server_net: ServerNet::default(),
             print_cues: Vec::new(),
             rescanned: false,
             stale_labels: Vec::new(),
+            apps: crate::apps::Apps::default(),
+            rescan: crate::rescan::Rescan::default(),
             fetch_landed: Vec::new(),
             fetch_relabeled: 0,
             art_pending: 0,
@@ -1222,20 +1191,10 @@ impl App {
             link_loaded: None,
             link_reload: None,
             reload: None,
-            link_core: None,
-            link_kind_once: None,
-            invite_return: None,
-            join_later: None,
-            switch_back: false,
-            reloading_back: false,
-            joined_link: false,
-            radio_bye: None,
             link_menu_faces: Vec::new(),
             link_linked_face: None,
             link_step_faces: Vec::new(),
             link_fail_faces: Vec::new(),
-            link_fail_wireless_faces: Vec::new(),
-            link_fail_hint_faces: Vec::new(),
             link_legend_faces: Vec::new(),
             starting: None,
             link_transport: None,
@@ -1260,32 +1219,14 @@ impl App {
             vol_before: Vec::new(),
             snapshot: None,
             core: Core::default(),
+            companion_picture: None,
+            companion_focused: None,
+            focus_at: None,
             colour_pending: None,
             palette_live: false,
             palette_pending: None,
             sunlight_manual: None,
             link_player: None,
-            join_target: None,
-            ble: crate::ble::ble(),
-            ble_on: false,
-            ble_warm: false,
-            ble_warm_at: None,
-            heard: HashMap::new(),
-            first_heard: HashMap::new(),
-            session: None,
-            hosted: None,
-            join_wait: None,
-            facts: None,
-            link_spawn: Box::new(LinkStarter::spawn_held),
-            prejoin: None,
-            invite: None,
-            ignored: HashSet::new(),
-            finder: None,
-            looked: HashMap::new(),
-            finding: None,
-            listening: false,
-            listen_bios: None,
-            invite_faces: None,
             platform: Platform::default(),
             named_core: false,
             video_mode: VideoMode::default(),
@@ -1302,8 +1243,7 @@ impl App {
             quick_clock_faces: None,
             quick_wallpaper_faces: None,
             quick_network_faces: None,
-            quick_romm_faces: [None; 4],
-            quick_nickname_faces: None,
+            quick_romm_faces: [None; 5],
             seated_platform: None,
             romm: crate::romm::RommConf::default(),
             quick_palette_faces: None,
@@ -1379,6 +1319,11 @@ impl App {
 
     pub fn boot_marked(root: &Path, loading: Option<LoadingMark>) -> Self {
         crate::root::ensure(root);
+        match slot_store::migrate_state_names(root) {
+            Ok(0) => {}
+            Ok(n) => eprintln!("slot: renamed {n} save states to slot names"),
+            Err(e) => eprintln!("slot: state rename: {e}"),
+        }
         crate::server::sweep_names(root);
         slot_store::header_index::load(root);
         crate::boot_time::mark("root");
@@ -1535,6 +1480,10 @@ impl App {
         self.shelf_mut().release_hold();
         self.play_held = None;
         self.shelf_at = to;
+        self.rename_shelf();
+    }
+
+    fn rename_shelf(&mut self) {
         self.shelf_platform = slot_ui::Printed::default();
         self.slot_letter = None;
         self.shelf_named = None;
@@ -1607,7 +1556,7 @@ impl App {
         }
         match self.phase {
             Phase::SetClock { .. } => true,
-            Phase::QuickMenu { .. } => vertical,
+            Phase::QuickMenu { .. } | Phase::Apps { .. } => vertical,
             Phase::Shelf => vertical && self.core_picker.is_none(),
             Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
@@ -2578,16 +2527,27 @@ impl App {
     }
 
     fn note_shelf(&mut self) {
+        self.mark_shelf();
+        self.persist_soon();
+    }
+
+    fn remember_shelf(&mut self) {
+        if self.mark_shelf() {
+            self.persist();
+        }
+    }
+
+    fn mark_shelf(&mut self) -> bool {
         self.note_collection();
         let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
-            return self.persist_soon();
+            return false;
         };
         self.state.shelf_cart = Some(Recent {
             platform: cart.platform,
             stem: cart.stem.clone(),
         });
         self.state.shelf = Some(self.rack_key(self.shelves[self.shelf_at].0));
-        self.persist_soon();
+        true
     }
 
     fn note_collection(&mut self) {
@@ -2601,19 +2561,6 @@ impl App {
             Rack::Favorites => None,
             _ => return,
         };
-    }
-
-    fn remember_shelf(&mut self) {
-        self.note_collection();
-        let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
-            return;
-        };
-        self.state.shelf_cart = Some(Recent {
-            platform: cart.platform,
-            stem: cart.stem.clone(),
-        });
-        self.state.shelf = Some(self.rack_key(self.shelves[self.shelf_at].0));
-        self.persist();
     }
 
     fn seat_of(&self, stem: &str, platform: Option<Platform>) -> Option<(usize, usize)> {
@@ -2723,7 +2670,7 @@ impl App {
         }
         #[cfg(feature = "nds")]
         if self.playing_platform() == Platform::Nds {
-            hidden.extend([QuickRow::Shader]);
+            hidden.extend([QuickRow::Shader, QuickRow::ColourCorrection]);
         }
         if !self.has_states || self.link_active() {
             hidden.push(QuickRow::States);
@@ -2880,10 +2827,10 @@ impl App {
             QuickRow::RommSelfSigned => Some(QuickValue::flag(self.romm.self_signed)),
             QuickRow::Romm
             | QuickRow::RommServer
-            | QuickRow::Nickname
             | QuickRow::RommPort
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::RommIssues
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
             | QuickRow::DateTime
@@ -2891,6 +2838,7 @@ impl App {
             | QuickRow::Network
             | QuickRow::Wifi
             | QuickRow::Networks
+            | QuickRow::Apps
             | QuickRow::CheckUpdates
             | QuickRow::Server
             | QuickRow::About
@@ -2948,6 +2896,10 @@ impl App {
             | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide
+            | QuickRow::ScMenu
+            | QuickRow::ScPokedaisyMenu
+            | QuickRow::ScPokedaisyQuick
+            | QuickRow::ScPokedaisyHud
             | QuickRow::Controls
             | QuickRow::ControlsShelf
             | QuickRow::ControlsCollections
@@ -2973,31 +2925,8 @@ impl App {
         self.quick_network_faces = Some([dim, lit]);
     }
 
-    pub fn set_quick_romm_faces(&mut self, faces: [Option<[(TexId, u32, u32); 2]>; 4]) {
+    pub fn set_quick_romm_faces(&mut self, faces: [Option<[(TexId, u32, u32); 2]>; 5]) {
         self.quick_romm_faces = faces;
-    }
-
-    pub fn set_quick_nickname_faces(&mut self, dim: (TexId, u32, u32), lit: (TexId, u32, u32)) {
-        self.quick_nickname_faces = Some([dim, lit]);
-    }
-
-    pub fn nickname(&self) -> String {
-        if self.state.nickname.is_empty() {
-            self.device_name().to_string()
-        } else {
-            self.state.nickname.clone()
-        }
-    }
-
-    pub fn nickname_set(&self) -> bool {
-        !self.state.nickname.is_empty()
-    }
-
-    fn device_name(&self) -> &'static str {
-        match self.panel {
-            (720, 480) => "RG SP",
-            _ => "slot",
-        }
     }
 
     fn restock_all_games(&mut self) {
@@ -3005,14 +2934,11 @@ impl App {
             return;
         };
         let mut carts: Vec<Cart> = self.carts().cloned().collect();
-        carts.sort_by(|a, b| {
-            (slot_store::sort_key(&a.stem), a.platform as u8)
-                .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
-        });
+        carts.sort_by(by_name);
         self.restock(at, carts);
     }
 
-    pub fn romm_texts(&self) -> [String; 4] {
+    pub fn romm_texts(&self) -> [String; 5] {
         let host = self.romm.host();
         let server = match host.is_empty() {
             true => "Not Set".to_string(),
@@ -3030,7 +2956,8 @@ impl App {
         .to_string();
         let port = self.romm.port.map(|p| p.to_string()).unwrap_or_default();
         let status = self.romm_note.clone().unwrap_or("Paired".to_string());
-        [row, server, port, status]
+        let issues = self.romm_issues.len().to_string();
+        [row, server, port, status, issues]
     }
 
     pub fn resolved_bezel(&self, platform: Platform) -> BezelPick {
@@ -3105,6 +3032,9 @@ impl App {
     }
 
     pub fn resolved_overlay(&self, platform: Platform) -> Option<slot_store::OverlayEntry> {
+        if basic_panel(self.panel) {
+            return None;
+        }
         if !crate::overlay::two_screens(platform) {
             let file = self.overlay_file(platform)?;
             let name = file.file_name()?.to_str()?.to_owned();
@@ -3263,10 +3193,7 @@ impl App {
         let name = &self.collections[i].name;
         self.collection_pngs
             .iter()
-            .find(|file| {
-                file.rsplit_once('.')
-                    .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
-            })
+            .find(|file| stem_is(file, name))
             .map(|file| format!("Collections/{file}"))
     }
 
@@ -3289,13 +3216,12 @@ impl App {
             },
             _ => Vec::new(),
         };
-        names.extend(self.collection_pngs.iter().filter_map(|file| {
-            let (stem, _) = file.rsplit_once('.')?;
-            self.collections
+        names.extend(
+            self.collection_pngs
                 .iter()
-                .any(|c| c.name.eq_ignore_ascii_case(stem))
-                .then(|| format!("Collections/{file}"))
-        }));
+                .filter(|file| self.collections.iter().any(|c| stem_is(file, &c.name)))
+                .map(|file| format!("Collections/{file}")),
+        );
         names.sort();
         names.dedup();
         names
@@ -3416,9 +3342,6 @@ impl App {
             WallpaperPick::File(_) | WallpaperPick::Random | WallpaperPick::Shelf
         );
         let mut hidden = Vec::new();
-        if cfg!(feature = "nds") {
-            hidden.push(QuickRow::Nickname);
-        }
         if !own {
             hidden.push(QuickRow::WallpaperTint);
         }
@@ -3440,15 +3363,26 @@ impl App {
         if self.on_android {
             hidden.extend(ANDROID_HIDDEN);
         }
+        if !self.on_android || !self.apps.available() {
+            hidden.push(QuickRow::Apps);
+        }
         if self.state.wifi_off {
             hidden.push(QuickRow::Networks);
         }
         if !cfg!(feature = "romm") {
             hidden.push(QuickRow::Romm);
         }
+        hidden.extend(
+            QuickRow::SHORTCUTS
+                .into_iter()
+                .filter(|r| r.shortcut().is_some_and(|s| !s.offered())),
+        );
         match self.romm.paired() {
             true => hidden.extend(QuickRow::ROMM_SETUP),
             false => hidden.extend(QuickRow::ROMM_PAIRED),
+        }
+        if self.romm_issues.is_empty() {
+            hidden.push(QuickRow::RommIssues);
         }
         if self.romm.protocol == crate::romm::Protocol::Http {
             hidden.push(QuickRow::RommSelfSigned);
@@ -3535,9 +3469,29 @@ impl App {
         self.wifi_faces = Some(faces);
     }
 
-    fn wifi_face(&self) -> Option<slot_ui::NetFace> {
-        let faces = self.wifi_faces?;
-        Some(faces[usize::from(self.light())][usize::from(self.wifi_bars.min(3))])
+    pub fn set_hud_wifi_faces(&mut self, faces: [slot_ui::NetFace; 4]) {
+        self.hud_wifi_faces = Some(faces);
+    }
+
+    pub fn set_alert_faces(&mut self, footer: [slot_ui::NetFace; 2], hud: slot_ui::NetFace) {
+        self.alert_faces = Some((footer, hud));
+    }
+
+    fn alert_face(&self, hud: bool) -> Option<slot_ui::NetFace> {
+        let (footer, on_hud) = self.alert_faces.filter(|_| !self.romm_issues.is_empty())?;
+        Some(match hud {
+            true => on_hud,
+            false => footer[usize::from(self.light())],
+        })
+    }
+
+    pub fn romm_issues(&self) -> &[crate::romm::RommIssue] {
+        &self.romm_issues
+    }
+
+    fn wifi_face(&self, faces: Option<[slot_ui::NetFace; 4]>) -> Option<slot_ui::NetFace> {
+        let faces = faces.filter(|_| self.wifi_up())?;
+        Some(faces[usize::from(self.wifi_bars.min(3))])
     }
 
     pub fn set_bolt_face(&mut self, bolt: TexId) {
@@ -3608,6 +3562,16 @@ impl App {
         slot_ui::Gauge {
             battery: self.battery,
             percent: self.battery_percent,
+            wifi: self.wifi_face(self.wifi_faces.map(|f| f[usize::from(self.light())])),
+            alert: self.alert_face(false),
+        }
+    }
+
+    fn hud_gauge(&self) -> slot_ui::Gauge {
+        slot_ui::Gauge {
+            wifi: self.wifi_face(self.hud_wifi_faces),
+            alert: self.alert_face(true),
+            ..self.gauge()
         }
     }
 
@@ -3751,6 +3715,9 @@ impl App {
 
     fn picture(&self) -> (Sizing, [f32; 4]) {
         let platform = self.playing_platform();
+        if basic_panel(self.panel) {
+            return video_mode::basic_picture_for(platform, self.video_mode);
+        }
         video_mode::picture_for(
             platform,
             self.video_mode,
@@ -3774,6 +3741,12 @@ impl App {
     }
 
     pub fn game_layout(&self) -> GameLayout {
+        if self.own_picture() {
+            let size = self
+                .companion_picture
+                .unwrap_or((self.panel.0 / 4, self.panel.1 / 4));
+            return slot_gfx::game_layout(self.panel, size, Sizing::Integer);
+        }
         let (sizing, source) = self.picture();
         self.layout_of(self.playing_platform(), sizing, source)
     }
@@ -3857,6 +3830,9 @@ impl App {
         };
         let pairs = c.row.game_button().is_none();
         match ev {
+            RawEvent::Down(Btn::Menu) if c.row == QuickRow::ScMenu => {
+                return self.bind(c.row, None)
+            }
             RawEvent::Down(Btn::Menu) if c.first.is_none() => c.menu = true,
             RawEvent::Up(Btn::Menu) => c.menu = false,
             RawEvent::Down(b) => {
@@ -3898,6 +3874,10 @@ impl App {
 
     pub fn binding_table(&self) -> crate::input::Table {
         crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel)
+    }
+
+    pub fn wants_plain_buttons(&self) -> bool {
+        self.edit.is_some() || self.keyboard.is_some()
     }
 
     pub fn input_context(&self) -> slot_input::Context {
@@ -4070,8 +4050,11 @@ impl App {
             .collect()
     }
 
-    fn bound_text(&self, row: QuickRow) -> String {
-        let text = Binding::text(self.binding_of(row));
+    pub fn bound_text(&self, row: QuickRow) -> String {
+        let text = match (row, self.binding_of(row)) {
+            (QuickRow::ScMenu, None) => "MENU".to_string(),
+            (_, binding) => Binding::text(binding),
+        };
         match self.clash(row) {
             Some(_) => format!("{CLASH_MARK}{text}"),
             None => text,
@@ -4123,10 +4106,7 @@ impl App {
         let Some((cart, auto)) = self.auto_link(stem) else {
             return (LinkKind::Cable, "auto");
         };
-        let chosen = self
-            .link_kind_once
-            .or_else(|| self.link_choices.get(stem).copied())
-            .unwrap_or(auto);
+        let chosen = self.link_choices.get(stem).copied().unwrap_or(auto);
         (chosen, serial_option(chosen, auto, &cart.code, &cart.title))
     }
 
@@ -4140,37 +4120,6 @@ impl App {
             lost_at: None,
         });
         self.sync_link_badge();
-        if self.link_core.is_some() {
-            self.joined_link = true;
-            self.retire_switched_resume();
-        }
-    }
-
-    fn retire_switched_resume(&mut self) {
-        if self.link_core != Some(Core::Gpsp) || self.core != Core::Gpsp {
-            return;
-        }
-        let (Some(root), Some(cart)) = (self.root.clone(), self.seated_cart()) else {
-            return;
-        };
-        let (stem, platform) = (cart.stem.clone(), cart.platform);
-        let own = slot_store::core_for_platform(&root, &stem, platform, self.gb_core());
-        if own == Core::Gpsp {
-            return;
-        }
-        if let Some(h) = self.pending_save.take() {
-            let _ = h.join();
-        }
-        let ring = StateRing::new(&root, platform, own, &stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
-            Ok(Some(to)) => eprintln!(
-                "slot: link: gpSP keeps its own save, moved the {} resume to {}",
-                own.as_str(),
-                to.display()
-            ),
-            Ok(None) => {}
-            Err(e) => eprintln!("slot: link: could not move the resume aside: {e}"),
-        }
     }
 
     pub fn link_client_id(&self) -> Option<u16> {
@@ -4226,23 +4175,9 @@ impl App {
     }
 
     pub fn end_link(&mut self) {
-        let live = self.link.is_some();
-        self.ble_off();
-        self.end_switch();
-        self.join_target = None;
         self.link = None;
         self.link_player = None;
         self.sync_link_badge();
-        self.radio_bye = Some(self.now() + RADIO_BYE_MS);
-        if !live {
-            self.radio_down();
-        }
-    }
-
-    fn radio_down(&mut self) {
-        if self.radio_bye.take().is_none() {
-            return;
-        }
         self.radio.ask(RadioJob::Down);
         self.radio.ask(RadioJob::Cool);
         if self.state.wifi_off {
@@ -4265,24 +4200,14 @@ impl App {
         if !self.link_active() {
             return;
         }
-        let role = self
-            .link_client_id()
-            .map_or(self.last_role, LinkRow::from_client_id);
-        self.end_link();
-        self.hud.toast(Toast::BiosMismatch, self.now());
-        self.unplug(role);
+        self.end_link_with(Toast::BiosMismatch);
     }
 
     pub fn peer_ended(&mut self) {
         if !self.link_active() {
             return;
         }
-        let role = self
-            .link_client_id()
-            .map_or(self.last_role, LinkRow::from_client_id);
-        self.end_link();
-        self.hud.toast(Toast::PeerEnded, self.now());
-        self.unplug(role);
+        self.end_link_with(Toast::PeerEnded);
     }
 
     pub fn link_badge(&self) -> LinkBadge {
@@ -4411,8 +4336,11 @@ impl App {
     }
 
     pub fn screen_shader(&self) -> Shader {
+        if self.own_picture() {
+            return Shader::Off;
+        }
         match self.playing_platform() {
-            Platform::Gba | Platform::Gbav => Shader::Grid,
+            Platform::Gba | Platform::Gbav => Shader::Lcd3x,
             #[cfg(feature = "nds")]
             Platform::Nds => Shader::Off,
             Platform::Gb | Platform::Gbc => Shader::Simpletex,
@@ -4421,6 +4349,9 @@ impl App {
 
     pub fn screen_effect(&self) -> slot_gfx::ScreenEffect {
         use slot_gfx::ScreenEffect;
+        if basic_panel(self.panel) && !self.own_picture() {
+            return ScreenEffect::Shimmerless;
+        }
         match self.screen_shader() {
             Shader::Off => ScreenEffect::None,
             Shader::Lcd3x => ScreenEffect::lcd_for(self.panel),
@@ -4533,7 +4464,6 @@ impl App {
 
     pub fn restart(&mut self) {
         self.settle_saves();
-        self.drop_ble();
         if let Some(power) = &mut self.power {
             power.restart();
         }
@@ -4639,754 +4569,10 @@ impl App {
         self.core
     }
 
-    pub fn set_join_target(&mut self, ap: Option<HostAp>) {
-        self.join_target = ap;
-    }
-
-    pub fn join_target(&self) -> Option<HostAp> {
-        self.join_target
-    }
-
-    pub fn joining_early(&self) -> Option<HostAp> {
-        self.prejoin.as_ref().map(|p| p.ap)
-    }
-
-    pub fn set_ble(&mut self, ble: Box<dyn Ble>) {
-        self.ble = ble;
-        self.ble_on = false;
-        self.ble_warm = false;
-        self.ble_warm_at = None;
-        self.listening = false;
-    }
-
-    pub fn set_link_spawn(&mut self, spawn: LinkSpawn) {
-        self.link_spawn = spawn;
-    }
-
-    fn start_role(&mut self, role: LinkRow, since: Millis) {
-        match role {
-            LinkRow::Host => {
-                eprintln!(
-                    "slot: invite: host radio asked at {:.0} ms",
-                    crate::boot_time::ms()
-                );
-                self.radio_down();
-                let starter = (self.link_spawn)(RadioRole::Host, link_port(), false);
-                self.start_link_from(starter, role.client_id(), since);
-                if self.starting.is_some() {
-                    self.learn_game();
-                    self.ble.set(BleWant::Ready);
-                    self.ble_on = true;
-                }
-            }
-            LinkRow::Join => self.listen_for_host(since),
-        }
-    }
-
-    fn listen_for_host(&mut self, since: Millis) {
-        if self.art_busy() {
-            return self.refuse();
-        }
-        self.learn_game();
-        self.join_target = None;
-        self.ble.set(BleWant::Listen);
-        self.ble_on = true;
-        self.join_wait = Some(self.now());
-        self.game_menu = Some(GameMenu::Working {
-            role: LinkRow::Join,
-            step: LinkStep::Waiting,
-            since,
-        });
-    }
-
-    pub fn link_core(&self) -> Option<Core> {
-        self.link_core
-    }
-
-    fn join_host(&mut self, heard: Heard) {
-        let ap = HostAp {
-            freq_mhz: heard.advert.freq_mhz,
-            bssid: heard.advert.bssid,
-        };
-        self.ble_off();
-        self.join_target = Some(ap);
-        self.link_core = Some(heard.advert.core);
-        self.link_kind_once = Some(heard.advert.kind);
-        self.link_hardware = heard.advert.kind;
-        if self.seated().is_none() {
-            if heard.advert.core == Core::Mgba {
-                self.link_player = Some(LinkRow::Join.client_id() as u8);
-            }
-            self.join_later = Some(heard);
-            return;
-        }
-        self.pick_link_for(LinkRow::Join, Some(ap));
-    }
-
-    fn start_join(&mut self, ap: HostAp, since: Millis) {
-        let starter = match self.prejoin.take() {
-            Some(Prejoin {
-                starter: Some(starter),
-                ap: early,
-                ..
-            }) if early == ap => {
-                eprintln!(
-                    "slot: invite: join released at {:.0} ms",
-                    crate::boot_time::ms()
-                );
-                starter.go();
-                starter
-            }
-            Some(mut p) if p.ap == ap => {
-                eprintln!(
-                    "slot: invite: join waits for home Wi-Fi to let go at {:.0} ms",
-                    crate::boot_time::ms()
-                );
-                p.go_since = Some(since);
-                self.prejoin = Some(p);
-                self.game_menu = Some(GameMenu::Working {
-                    role: LinkRow::Join,
-                    step: LinkStep::Radio,
-                    since,
-                });
-                self.ble_off();
-                return;
-            }
-            _ => {
-                self.radio_down();
-                (self.link_spawn)(RadioRole::Join(ap), link_port(), false)
-            }
-        };
-        self.start_link_from(starter, LinkRow::Join.client_id(), since);
-        self.ble_off();
-        if self.starting.is_none() {
-            self.close_game_menu();
-        }
-    }
-
-    fn end_switch(&mut self) {
-        let core = self.link_core.take();
-        let kind = self.link_kind_once.take();
-        self.join_later = None;
-        if core.is_some() || kind.is_some() {
-            self.switch_back = true;
-        }
-    }
-
-    fn drop_pending_switch(&mut self) {
-        self.join_later = None;
-        self.link_core = None;
-        self.link_kind_once = None;
-        self.link_player = None;
-        self.join_target = None;
-        self.switch_back = false;
-        self.joined_link = false;
-        if matches!(self.phase, Phase::Ejecting { .. }) {
-            return;
-        }
-        if let Some(seat) = self.invite_return.take() {
-            self.sit(seat);
-        }
-    }
-
-    fn settle_switch(&mut self) {
-        if self.join_later.is_some() && !matches!(self.phase, Phase::Inserting { .. }) {
-            self.drop_pending_switch();
-        }
-        let busy = self.link_active()
-            || self.starting.is_some()
-            || self.reload.is_some()
-            || self.link_reload.is_some()
-            || self.game_menu.is_some()
-            || self.join_later.is_some();
-        if busy {
-            return;
-        }
-        let joined = std::mem::take(&mut self.joined_link);
-        self.end_switch();
-        if !std::mem::take(&mut self.switch_back) {
-            return;
-        }
-        if self.seated().is_none() {
-            self.link_player = None;
-            return;
-        }
-        let (Some(root), Some(cart)) = (self.root.clone(), self.seated_cart()) else {
-            return;
-        };
-        let (stem, platform) = (cart.stem.clone(), cart.platform);
-        let own = slot_store::core_for_platform(&root, &stem, platform, self.gb_core());
-        let (_, serial) = self.link_mode(&stem);
-        let moved = own != self.core
-            || (own == Core::Gpsp && self.link_loaded.is_some_and(|loaded| loaded != serial))
-            || (joined && self.core == Core::Mgba);
-        if moved {
-            self.link_player = None;
-            self.link_reload = Some((stem, serial));
-            self.reloading_back = true;
-        }
-    }
-
-    fn invite_seat(&self, stem: &str, platform: Platform) -> Option<crate::editing::Seat> {
-        let holds = |at: usize| {
-            self.shelves[at]
-                .1
-                .carts
-                .iter()
-                .position(|c| c.stem == stem && c.platform.hardware() == platform)
-                .map(|index| crate::editing::Seat { shelf: at, index })
-        };
-        std::iter::once(self.shelf_at)
-            .chain(0..self.shelves.len())
-            .find_map(holds)
-    }
-
-    fn drop_ble(&mut self) {
-        self.ble_off();
-        self.ble = Box::new(crate::ble::NoBle);
-    }
-
-    fn ble_off(&mut self) {
-        self.session = None;
-        self.hosted = None;
-        self.join_wait = None;
-        if std::mem::take(&mut self.ble_on) {
-            self.ble.set(self.ble_rest());
-        }
-    }
-
-    fn ble_rest(&self) -> BleWant {
-        if self.ble_warm {
-            BleWant::Ready
-        } else {
-            BleWant::Off
-        }
-    }
-
-    fn keep_ble_warm(&mut self) {
-        if self.shutting_down() || matches!(self.phase, Phase::Doze { .. }) {
-            self.ble_warm_at = None;
-            if std::mem::take(&mut self.ble_warm) && !self.ble_on {
-                self.ble.set(BleWant::Off);
-            }
-            return;
-        }
-        if self.ble_warm || !matches!(self.phase, Phase::Shelf | Phase::Playing { .. }) {
-            return;
-        }
-        let at = *self.ble_warm_at.get_or_insert(self.now() + BLE_WARM_MS);
-        if self.now() >= at {
-            self.ble_warm = true;
-            if !self.ble_on {
-                self.ble.set(BleWant::Ready);
-            }
-        }
-    }
-
-    fn learn_game(&mut self) {
-        let (Some(root), Some(cart)) = (self.root.clone(), self.seated_cart()) else {
-            return;
-        };
-        if self.facts.as_ref().is_some_and(|f| f.rom == cart.rom) {
-            return;
-        }
-        let (rom, platform) = (cart.rom.clone(), cart.platform);
-        let path = rom.clone();
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let known = match crate::art::rom::cached_crc(&root, &path) {
-                Ok(crc) => Some((
-                    crc,
-                    [Core::Mgba, Core::Gpsp, Core::Gambatte]
-                        .into_iter()
-                        .map(|c| (c, crate::root::bios_crc(&root, platform, c)))
-                        .collect(),
-                )),
-                Err(e) => {
-                    eprintln!("slot: invite: could not hash {}: {e}", path.display());
-                    None
-                }
-            };
-            let _ = tx.send(known);
-        });
-        self.facts = Some(GameFacts {
-            rom,
-            rx,
-            known: None,
-        });
-    }
-
-    fn game_known(&self) -> Option<&GameKnown> {
-        let cart = self.seated_cart()?;
-        self.facts
-            .as_ref()
-            .filter(|f| f.rom == cart.rom)?
-            .known
-            .as_ref()
-    }
-
-    fn local_advert(&self, ap: HostAp) -> Option<Advert> {
-        let cart = self.seated_cart()?;
-        let (crc, bios) = self.game_known()?;
-        Some(Advert {
-            session: self.session?,
-            game_crc: *crc,
-            core: self.core,
-            bios_crc: bios_of(bios, self.core),
-            kind: self.link_mode(&cart.stem).0,
-            freq_mhz: ap.freq_mhz,
-            bssid: ap.bssid,
-            platform: cart.platform.hardware(),
-        })
-    }
-
-    fn advertise(&mut self) {
-        let Some(ap) = self.hosted else {
-            return;
-        };
-        let Some(advert) = self.local_advert(ap) else {
-            return;
-        };
-        self.hosted = None;
-        let nickname = self.nickname();
-        eprintln!(
-            "slot: invite: host advert {:04x} sent to the driver at {:.0} ms, nickname {nickname:?}",
-            advert.session,
-            crate::boot_time::ms()
-        );
-        self.ble.set(BleWant::Advertise {
-            advert: crate::invite::encode(&advert),
-            scan: crate::invite::scan_response(&nickname),
-        });
-        self.ble_on = true;
-    }
-
-    fn matching_host(&self, now: Millis) -> Option<Heard> {
-        let cart = self.seated_cart()?;
-        let (crc, bios) = self.game_known()?;
-        let spot = Spot::Playing {
-            platform: cart.platform.hardware(),
-            crc: *crc,
-        };
-        let ignored = std::collections::HashSet::new();
-        best_host(
-            &self.heard,
-            |a| worth_a_look(a, &spot, &ignored, bios_of(bios, a.core)),
-            now,
-        )
-        .cloned()
-    }
-
-    fn poll_ble(&mut self) {
-        let clock = crate::ble::clock();
-        for mut heard in self.ble.heard() {
-            let session = heard.advert.session;
-            match self.heard.get(&session) {
-                Some(old) if heard.nickname.is_none() => heard.nickname = old.nickname.clone(),
-                Some(_) => {}
-                None => eprintln!(
-                    "slot: invite: heard session {session:04x} at {:.0} ms, {}",
-                    crate::boot_time::ms(),
-                    match &heard.nickname {
-                        Some(name) => format!("nickname {name:?}"),
-                        None => "no nickname yet".to_string(),
-                    }
-                ),
-            }
-            self.first_heard.entry(session).or_insert(heard.at);
-            self.heard.insert(session, heard);
-        }
-        self.heard
-            .retain(|_, h| clock.saturating_sub(h.at) <= crate::invite::FRESH_MS);
-        let heard = &self.heard;
-        self.first_heard.retain(|s, _| heard.contains_key(s));
-        if let Some(facts) = &mut self.facts {
-            if facts.known.is_none() {
-                if let Ok(Some(known)) = facts.rx.try_recv() {
-                    facts.known = Some(known);
-                }
-            }
-        }
-        self.advertise();
-        let Some(waited) = self.join_wait else {
-            return;
-        };
-        if let Some(heard) = self.matching_host(clock) {
-            return self.join_host(heard);
-        }
-        if self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis {
-            self.ble_off();
-            let (role, worked) = self.working_role(LinkRow::Join.client_id());
-            self.game_menu = Some(GameMenu::Failed {
-                role,
-                fail: LinkFail::NobodyCame,
-                worked,
-                since: self.now(),
-            });
-        }
-    }
-
-    pub fn invite_card(&self) -> Option<&InviteCard> {
-        self.invite.as_ref()
-    }
-
-    pub fn set_invite_faces(&mut self, faces: InviteFaces) {
-        self.invite_faces = Some(faces);
-    }
-
-    fn listens(&self) -> bool {
-        self.ble_warm
-            && matches!(self.phase, Phase::Shelf | Phase::Playing { .. })
-            && !self.link_active()
-            && self.starting.is_none()
-            && self.game_menu.is_none()
-            && !self.shutting_down()
-            && !self.relaunching()
-    }
-
-    fn poll_invites(&mut self) {
-        if self.shutting_down() || self.relaunching() {
-            self.invite = None;
-        }
-        let listen = self.listens();
-        if listen && !(self.ble_on && self.listening) {
-            self.ble.set(BleWant::Listen);
-            self.ble_on = true;
-            self.listening = true;
-        } else if !listen && self.listening {
-            self.listening = false;
-            self.ble_off();
-        }
-        if let Some(card) = &mut self.invite {
-            match self.heard.get(&card.session()) {
-                None => self.invite = None,
-                Some(h) if h.nickname.is_some() && h.nickname != card.heard.nickname => {
-                    eprintln!(
-                        "slot: invite: card nickname {:?} arrived at {:.0} ms",
-                        h.nickname.as_deref().unwrap_or_default(),
-                        crate::boot_time::ms()
-                    );
-                    card.heard.nickname = h.nickname.clone();
-                }
-                Some(_) => {}
-            }
-        }
-        if !listen {
-            return;
-        }
-        self.learn_bios();
-        self.take_found();
-        if self.invite.is_some() {
-            return;
-        }
-        match self.phase {
-            Phase::Playing { .. } => self.invite_in_game(),
-            Phase::Shelf => self.invite_on_shelf(),
-            _ => {}
-        }
-    }
-
-    fn learn_bios(&mut self) {
-        if let Some(bios) = &mut self.listen_bios {
-            if bios.known.is_none() {
-                if let Ok(list) = bios.rx.try_recv() {
-                    bios.known = Some(list);
-                }
-            }
-            return;
-        }
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut list = Vec::new();
-            for platform in [Platform::Gba, Platform::Gb, Platform::Gbc] {
-                for core in [Core::Mgba, Core::Gpsp, Core::Gambatte] {
-                    list.push((platform, core, crate::root::bios_crc(&root, platform, core)));
-                }
-            }
-            let _ = tx.send(list);
-        });
-        self.listen_bios = Some(ListenBios { rx, known: None });
-    }
-
-    fn bios_of(&self, platform: Platform, core: Core) -> Option<u32> {
-        self.listen_bios
-            .as_ref()?
-            .known
-            .as_ref()?
-            .iter()
-            .find(|(p, c, _)| *p == platform && *c == core)
-            .map(|(_, _, crc)| *crc)
-    }
-
-    fn named_or_waited(&self, heard: &Heard, clock: Millis) -> bool {
-        if heard.nickname.is_some() {
-            return true;
-        }
-        match self.first_heard.get(&heard.advert.session) {
-            Some(at) => clock.saturating_sub(*at) >= crate::invite::NAME_WAIT_MS,
-            None => true,
-        }
-    }
-
-    fn open_invite(&mut self, heard: Heard, stem: String) {
-        let title = slot_ui::clean_label(&stem);
-        self.shelf_mut().release_hold();
-        self.play_held = None;
-        eprintln!(
-            "slot: invite: card opened for session {:04x} at {:.0} ms, {} ms after first heard, {}",
-            heard.advert.session,
-            crate::boot_time::ms(),
-            self.first_heard
-                .get(&heard.advert.session)
-                .map_or(0, |at| crate::ble::clock().saturating_sub(*at)),
-            match &heard.nickname {
-                Some(name) => format!("nickname {name:?}"),
-                None => "no nickname, showing the fallback".to_string(),
-            }
-        );
-        let (session, ap) = (
-            heard.advert.session,
-            HostAp {
-                freq_mhz: heard.advert.freq_mhz,
-                bssid: heard.advert.bssid,
-            },
-        );
-        self.invite = Some(InviteCard {
-            heard,
-            stem,
-            title,
-            shown_at: self.now(),
-        });
-        self.start_prejoin(session, ap);
-    }
-
-    fn start_prejoin(&mut self, session: u16, ap: HostAp) {
-        if self.art_busy() {
-            return;
-        }
-        self.drop_prejoin();
-        self.radio_down();
-        self.stop_romm();
-        self.release_radio();
-        self.prejoin = Some(Prejoin {
-            session,
-            ap,
-            starter: None,
-            accepted_at: None,
-            go_since: None,
-        });
-        self.spawn_prejoin();
-    }
-
-    fn spawn_prejoin(&mut self) {
-        let quiet = match &self.wifi {
-            Some((w, _, _)) => !w.busy() && !w.snapshot().held,
-            None => true,
-        };
-        let Some(p) = self.prejoin.as_mut().filter(|p| p.starter.is_none()) else {
-            return;
-        };
-        if !quiet {
-            return;
-        }
-        let (ap, go_since) = (p.ap, p.go_since);
-        eprintln!(
-            "slot: invite: joining the hotspot early at {:.0} ms",
-            crate::boot_time::ms()
-        );
-        let held = go_since.is_none();
-        let starter = (self.link_spawn)(RadioRole::Join(ap), link_port(), held);
-        match go_since {
-            None => p.starter = Some(starter),
-            Some(since) => {
-                self.prejoin = None;
-                self.start_link_from(starter, LinkRow::Join.client_id(), since);
-                if self.starting.is_none() {
-                    self.close_game_menu();
-                }
-            }
-        }
-    }
-
-    fn drop_prejoin(&mut self) {
-        if self.prejoin.take().is_some() && !self.link_active() && self.starting.is_none() {
-            self.radio.ask(RadioJob::Cool);
-        }
-    }
-
-    fn sync_prejoin(&mut self) {
-        let Some(p) = &self.prejoin else {
-            return;
-        };
-        let carded = self
-            .invite
-            .as_ref()
-            .is_some_and(|c| c.session() == p.session);
-        let pending = p.accepted_at.is_some_and(|at| {
-            self.now().saturating_sub(at) < crate::link_net::HOST_BOUND.as_millis() as Millis
-        });
-        let away = self.shutting_down() || matches!(self.phase, Phase::Doze { .. });
-        if away || !(carded || pending) {
-            return self.drop_prejoin();
-        }
-        self.spawn_prejoin();
-    }
-
-    fn invite_in_game(&mut self) {
-        self.learn_game();
-        let Some(cart) = self.seated_cart() else {
-            return;
-        };
-        let stem = cart.stem.clone();
-        let platform = cart.platform.hardware();
-        let Some((crc, bios)) = self.game_known() else {
-            return;
-        };
-        let spot = Spot::Playing {
-            platform,
-            crc: *crc,
-        };
-        let found = best_host(
-            &self.heard,
-            |a| worth_a_look(a, &spot, &self.ignored, bios_of(bios, a.core)),
-            crate::ble::clock(),
-        )
-        .cloned();
-        if let Some(heard) = found {
-            if self.named_or_waited(&heard, crate::ble::clock()) {
-                self.open_invite(heard, stem);
-            }
-        }
-    }
-
-    fn invite_on_shelf(&mut self) {
-        let clock = crate::ble::clock();
-        let mut fresh: Vec<&Heard> = self
-            .heard
-            .values()
-            .filter(|h| clock.saturating_sub(h.at) <= crate::invite::FRESH_MS)
-            .filter(|h| {
-                self.bios_of(h.advert.platform, h.advert.core)
-                    .is_some_and(|bios| worth_a_look(&h.advert, &Spot::Shelf, &self.ignored, bios))
-            })
-            .collect();
-        fresh.sort_by_key(|h| std::cmp::Reverse(h.rssi));
-        let (mut ask, mut found) = (None, None);
-        for heard in fresh {
-            match self.looked.get(&heard.advert.session) {
-                Some(Some(stem)) => {
-                    found = Some((heard.clone(), stem.clone()));
-                    break;
-                }
-                Some(None) => {}
-                None if ask.is_none() => ask = Some(heard.advert),
-                None => {}
-            }
-        }
-        if let Some((heard, stem)) = found {
-            if self.named_or_waited(&heard, clock) {
-                self.open_invite(heard, stem);
-            }
-            return;
-        }
-        if let (Some(advert), None) = (ask, self.finding) {
-            self.ask_finder(advert);
-        }
-    }
-
-    fn ask_finder(&mut self, advert: Advert) {
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        let finder = self
-            .finder
-            .get_or_insert_with(|| crate::invite_find::GameFinder::spawn(root));
-        finder.ask(advert.platform, advert.game_crc);
-        eprintln!(
-            "slot: invite: finder asked for {:08x} at {:.0} ms",
-            advert.game_crc,
-            crate::boot_time::ms()
-        );
-        self.finding = Some((advert.session, advert.game_crc));
-    }
-
-    fn take_found(&mut self) {
-        let Some(finder) = &mut self.finder else {
-            return;
-        };
-        while let Some((crc, stem)) = finder.answer() {
-            if let Some((session, asked)) = self.finding {
-                if asked == crc {
-                    self.finding = None;
-                    self.looked.insert(session, stem);
-                }
-            }
-        }
-    }
-
-    fn invite_input(&mut self, action: Action) {
-        match action {
-            Action::GbaDown(Btn::B) => {
-                if let Some(card) = self.invite.take() {
-                    self.ignored.insert(card.session());
-                }
-            }
-            Action::GbaDown(Btn::A) => self.accept_invite(),
-            Action::VolumeUp | Action::VolumeDown | Action::MuteToggle => {
-                self.adjust(action);
-            }
-            _ => {}
-        }
-    }
-
-    fn accept_invite(&mut self) {
-        let Some(card) = self.invite.take() else {
-            return;
-        };
-        eprintln!(
-            "slot: invite: card accepted at {:.0} ms",
-            crate::boot_time::ms()
-        );
-        self.ignored.insert(card.session());
-        let now = self.now();
-        if let Some(p) = self
-            .prejoin
-            .as_mut()
-            .filter(|p| p.session == card.session())
-        {
-            p.accepted_at = Some(now);
-        }
-        if self.seated().is_some() {
-            self.flush_resume();
-        } else if self.on_shelf() {
-            let Some(seat) = self.invite_seat(&card.stem, card.heard.advert.platform) else {
-                return;
-            };
-            self.invite_return = Some(self.here());
-            self.sit(seat);
-            self.insert(false);
-        }
-        self.join_host(card.heard);
-    }
-
     pub fn link_reload_done(&mut self) {
-        self.reloading_back = false;
         let Some(reload) = self.reload.take() else {
             return;
         };
-        if reload.fallback && reload.join.is_some() {
-            let worked = self.working_role(LinkRow::Join.client_id()).1;
-            self.game_menu = Some(GameMenu::Failed {
-                role: LinkRow::Join,
-                fail: LinkFail::NobodyCame,
-                worked,
-                since: self.now(),
-            });
-            return;
-        }
         if reload.fallback {
             self.link_choices.insert(reload.stem, reload.from);
             self.close_game_menu();
@@ -5399,30 +4585,24 @@ impl App {
             Some(GameMenu::Working { since, .. }) => since,
             _ => self.now(),
         };
-        self.begin_role(reload.role, reload.join, since);
+        self.start_link_from(
+            LinkStarter::spawn(reload.role.role(), link_port()),
+            reload.role.client_id(),
+            since,
+        );
     }
 
     pub fn link_reload_failed(&mut self) {
         let Some(mut reload) = self.reload.take() else {
-            if std::mem::take(&mut self.reloading_back) {
-                self.refuse_seated();
-            }
             return;
         };
         if !reload.fallback {
-            if reload.join.is_some() {
-                self.link_core = None;
-                self.link_kind_once = None;
-                self.link_player = None;
-            }
             self.link_reload = Some((reload.stem.clone(), reload.from_serial));
             reload.fallback = true;
             self.reload = Some(reload);
             return;
         }
-        if reload.join.is_none() {
-            self.link_choices.insert(reload.stem, reload.from);
-        }
+        self.link_choices.insert(reload.stem, reload.from);
         self.refuse_seated();
     }
 
@@ -5443,7 +4623,6 @@ impl App {
 
     pub fn poweroff(&mut self) {
         self.settle_saves();
-        self.drop_ble();
         if let Some(power) = &mut self.power {
             power.poweroff();
         }
@@ -5456,7 +4635,6 @@ impl App {
             Action::LidOpen => return self.wake(),
             Action::PowerPress => {
                 if self.link_active() {
-                    self.end_link();
                     return;
                 }
                 self.woke_on_press = matches!(self.phase, Phase::Doze { .. });
@@ -5465,10 +4643,24 @@ impl App {
                 }
                 return self.flush_resume();
             }
+            Action::PowerTap if self.link_active() => return,
             Action::PowerTap => return self.power_press(),
             Action::PowerHold => return self.hold_power(),
             Action::PowerOff => return,
             _ => {}
+        }
+        let level_key = matches!(
+            action,
+            Action::VolumeUp
+                | Action::VolumeDown
+                | Action::MuteToggle
+                | Action::BrightnessUp
+                | Action::BrightnessDown
+                | Action::BlueLightUp
+                | Action::BlueLightDown
+        );
+        if level_key && self.adjust(action) {
+            return;
         }
         if let Phase::SetClock { picker, .. } = &mut self.phase {
             match action {
@@ -5482,21 +4674,7 @@ impl App {
             }
             return;
         }
-        if self.invite.is_some() {
-            return self.invite_input(action);
-        }
-        let server_adjusts = matches!(
-            action,
-            Action::VolumeUp
-                | Action::VolumeDown
-                | Action::MuteToggle
-                | Action::BrightnessUp
-                | Action::BrightnessDown
-        );
-        let adjusts = self.fetch_art.is_some()
-            || self.studio.is_some()
-            || (self.server.is_some() && server_adjusts);
-        if adjusts && self.adjust(action) {
+        if (self.fetch_art.is_some() || self.studio.is_some()) && self.adjust(action) {
             return;
         }
         if self.fetch_art.is_some() {
@@ -5504,6 +4682,9 @@ impl App {
         }
         if self.studio.is_some() {
             return self.studio_input(action);
+        }
+        if self.printout.is_some() {
+            return self.printout_input(action);
         }
         if self.server.is_some() {
             return self.server_input(action);
@@ -5704,6 +4885,7 @@ impl App {
             Phase::NetworkScan { .. } => self.network_scan_input(action),
             Phase::NetworkPage { .. } => self.network_page_input(action),
             Phase::RommPair => self.pair_input(action),
+            Phase::Apps { at, choosing } => self.apps_input(at, choosing, action),
             _ => {}
         }
     }
@@ -5811,18 +4993,6 @@ impl App {
     fn in_game_menu_input(&mut self, row: QuickRow, action: Action) {
         let hidden = self.in_game_hidden();
         let hidden = &hidden[..];
-        if row.binds() {
-            match action {
-                Action::GbaDown(Btn::A) => return self.start_capture(row),
-                Action::GbaDown(Btn::X) => return self.set_binding(row, None),
-                Action::GbaDown(Btn::Y) if !self.page_is_default(row) => {
-                    self.reset_prompt = Some(row);
-                    return;
-                }
-                Action::GbaDown(Btn::Left | Btn::Right) => return,
-                _ => {}
-            }
-        }
         self.in_game_menu = match action {
             Action::GbaDown(Btn::Up) => Some(row.up(hidden)),
             Action::GbaDown(Btn::Down) => Some(row.down(hidden)),
@@ -5905,9 +5075,10 @@ impl App {
         }
         let alpha = ((PEEK_MS - since) as f32 / PEEK_FADE_MS as f32).min(1.0);
         let start = out.len();
+        out.push(slot_ui::plate(self.canvas(), 0.0));
         slot_ui::draw_corners(
             self.canvas(),
-            self.gauge(),
+            self.hud_gauge(),
             self.hud_bolt,
             self.shelf_clock,
             out,
@@ -5966,17 +5137,8 @@ impl App {
             QuickRow::Server => self.open_server(),
             QuickRow::WifiPower => self.set_wifi_off(!self.state.wifi_off),
             QuickRow::Networks => self.open_networks(),
+            QuickRow::Apps => self.open_apps(),
             QuickRow::RommProtocol | QuickRow::RommSelfSigned => self.change_setting(row, true),
-            QuickRow::Nickname => {
-                let text = self.state.nickname.clone();
-                self.open_keyboard(
-                    "Nickname",
-                    None,
-                    KeyboardFor::Nickname,
-                    slot_ui::Layout::General,
-                    &text,
-                );
-            }
             QuickRow::RommServer => {
                 let text = self.romm.server.clone();
                 self.open_keyboard(
@@ -6002,6 +5164,7 @@ impl App {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
             QuickRow::RommStatus | QuickRow::RommPairedServer => {}
+            QuickRow::RommIssues => self.open_romm_issues(),
             QuickRow::Screen
             | QuickRow::ScreenGeneral
             | QuickRow::ScreenGba
@@ -6082,7 +5245,11 @@ impl App {
             | QuickRow::ScSunlightUp
             | QuickRow::ScSunlightDown
             | QuickRow::ScReset
-            | QuickRow::ScGuide => {}
+            | QuickRow::ScGuide
+            | QuickRow::ScMenu
+            | QuickRow::ScPokedaisyMenu
+            | QuickRow::ScPokedaisyQuick
+            | QuickRow::ScPokedaisyHud => {}
         }
     }
 
@@ -6243,6 +5410,10 @@ impl App {
             | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide
+            | QuickRow::ScMenu
+            | QuickRow::ScPokedaisyMenu
+            | QuickRow::ScPokedaisyQuick
+            | QuickRow::ScPokedaisyHud
             | QuickRow::Controls
             | QuickRow::ControlsShelf
             | QuickRow::ControlsCollections
@@ -6252,6 +5423,7 @@ impl App {
             | QuickRow::Wifi
             | QuickRow::WifiPower
             | QuickRow::Networks
+            | QuickRow::Apps
             | QuickRow::CheckUpdates
             | QuickRow::Romm
             | QuickRow::RommProtocol
@@ -6260,9 +5432,9 @@ impl App {
             | QuickRow::RommSelfSigned
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::RommIssues
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
-            | QuickRow::Nickname
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -6305,7 +5477,7 @@ impl App {
             let row = match self.playing_platform() {
                 Platform::Gba | Platform::Gbav => QuickRow::GbaColourCorrection,
                 #[cfg(feature = "nds")]
-                Platform::Nds => QuickRow::GbaColourCorrection,
+                Platform::Nds => return true,
                 Platform::Gb => QuickRow::GbColourCorrection,
                 Platform::Gbc => QuickRow::GbcColourCorrection,
             };
@@ -6384,6 +5556,9 @@ impl App {
         *level = value;
         if let (HudKind::Brightness, Some(power)) = (kind, &mut self.power) {
             power.set_backlight(value + 1);
+            if self.on_android {
+                power.set_system_brightness(value + 1);
+            }
         }
         if moved {
             self.persist_soon();
@@ -6520,6 +5695,20 @@ impl App {
         self.persist_soon();
     }
 
+    pub fn adopt_system_brightness(&mut self, value: u8) {
+        let level = slot_power::brightness_step(value) - 1;
+        let dim = match level {
+            0 => self.state.dim,
+            _ => 0,
+        };
+        if (level, dim) == (self.state.brightness, self.state.dim) {
+            return;
+        }
+        self.state.brightness = level;
+        self.state.dim = dim;
+        self.persist_soon();
+    }
+
     fn volume_to_system(&mut self) {
         let volume = self.output_volume();
         if let (true, Some(power)) = (self.on_android, &mut self.power) {
@@ -6550,11 +5739,6 @@ impl App {
         }
         self.timers();
         self.poll_link();
-        self.poll_ble();
-        self.keep_ble_warm();
-        self.poll_invites();
-        self.sync_prejoin();
-        self.settle_switch();
         self.sync_bottom_backlight();
         let now = self.now();
         self.tick_move(now);
@@ -6648,11 +5832,6 @@ impl App {
             }
             self.phase = phase;
             self.refused_from = None;
-            if matches!(self.phase, Phase::Shelf) {
-                if let Some(seat) = self.invite_return.take() {
-                    self.sit(seat);
-                }
-            }
             let seated = match &self.phase {
                 Phase::Playing { cart } => Some(cart.clone()),
                 _ => None,
@@ -6661,14 +5840,21 @@ impl App {
                 self.link_loaded = None;
             }
             self.record_cart(seated);
-            if let Some(heard) = self.join_later.take() {
-                if self.seated().is_some() {
-                    self.join_host(heard);
-                }
-            }
+            self.hold_seated_while_away();
         }
         self.step_screen(dt);
         self.step_footer(dt);
+    }
+
+    fn hold_seated_while_away(&mut self) {
+        if !self.on_android || !self.away {
+            return;
+        }
+        if let Phase::Playing { cart } = &mut self.phase {
+            let cart = Some(std::mem::take(cart));
+            self.phase = Phase::Doze { cart };
+            self.dozed_at = self.now();
+        }
     }
 
     fn step_screen(&mut self, dt: f32) {
@@ -6744,7 +5930,10 @@ impl App {
     }
 
     pub fn screen_footer(&self) -> f32 {
-        if matches!(self.phase, Phase::Ejecting { .. }) && self.screen > 0.0 {
+        if matches!(self.phase, Phase::Ejecting { .. })
+            && self.screen > 0.0
+            && !basic_panel(self.panel)
+        {
             MOUTH_H * ease(self.footer)
         } else {
             0.0
@@ -6845,16 +6034,17 @@ impl App {
 
     fn timers(&mut self) {
         self.step_server();
+        self.step_printout();
+        self.apps.poll();
+        self.rescan_tick();
         self.take_art_events();
         self.take_romm_events();
+        self.release_sync_hold();
         self.romm_tick(self.now());
         self.take_update_events();
         self.play_hold();
         self.repeat_held_dir();
         self.take_shot_list();
-        if self.radio_bye.is_some_and(|at| self.now() >= at) {
-            self.radio_down();
-        }
         if self.shot_writer.take_failures() > 0 {
             self.hud.toast(Toast::ShotFailed, self.now());
         }
@@ -6997,10 +6187,7 @@ impl App {
             .filter(|c| self.state.is_favorite(c.platform, &c.stem))
             .cloned()
             .collect();
-        carts.sort_by(|a, b| {
-            (slot_store::sort_key(&a.stem), a.platform as u8)
-                .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
-        });
+        carts.sort_by(by_name);
         let index = self.shelves[FAVORITES_AT].1.index;
         self.restock(FAVORITES_AT, carts);
         let shelf = &mut self.shelves[FAVORITES_AT].1;
@@ -7038,10 +6225,7 @@ impl App {
         self.restock_favorites();
         self.restock_all_games();
         if self.shelf_at != shelf_at {
-            self.shelf_platform = slot_ui::Printed::default();
-            self.slot_letter = None;
-            self.shelf_named = None;
-            self.name_pending = true;
+            self.rename_shelf();
         }
         self.persist();
     }
@@ -7058,10 +6242,7 @@ impl App {
         if self.shelf_at == RECENTS_AT && !shelf.carts.is_empty() {
             shelf.select(index.min(shelf.carts.len() - 1));
         } else {
-            self.shelf_platform = slot_ui::Printed::default();
-            self.slot_letter = None;
-            self.shelf_named = None;
-            self.name_pending = true;
+            self.rename_shelf();
         }
         self.persist();
     }
@@ -7230,7 +6411,11 @@ impl App {
             (Screen::Bottom, false) if self.ds_powering_on() => self.draw_ds_power_bottom(out),
             (Screen::Top, false) if ds => single(out),
             (Screen::Top, false) if gaming && self.screen > 0.0 && self.panel_lit() => {
-                out.push(Draw::Game)
+                out.push(Draw::Game);
+                if matches!(self.phase, Phase::Playing { .. }) {
+                    self.draw_focus_border(out);
+                    self.hud.draw(self.canvas(), self.now(), out);
+                }
             }
             (Screen::Top, false) => self.draw_top_idle(out),
             (Screen::Bottom, false) if ds => {}
@@ -7415,6 +6600,7 @@ impl App {
 
     fn draw_top_idle(&self, out: &mut Vec<Draw>) {
         self.draw_background(out);
+        self.draw_top_art(false, out);
         draw_empty_slot(self.canvas(), self.top_slot_faces(), out);
         draw_footer(
             self.canvas(),
@@ -7451,9 +6637,83 @@ impl App {
             return BottomSource::DsScreen;
         }
         if matches!(self.phase, Phase::Playing { .. }) && !self.ds_seated() {
-            return BottomSource::Black;
+            return match self.companion_seated() {
+                true => BottomSource::Companion,
+                false => BottomSource::Black,
+            };
         }
         BottomSource::Compositor
+    }
+
+    pub fn companion_seated(&self) -> bool {
+        self.two_panels && self.pokedaisy_seated()
+    }
+
+    pub fn own_picture(&self) -> bool {
+        self.pokedaisy_seated()
+            && (self.two_panels
+                || self
+                    .companion_picture
+                    .is_some_and(|size| size != (slot_gfx::SRC_W, slot_gfx::SRC_H)))
+    }
+
+    pub fn pokedaisy_seated(&self) -> bool {
+        #[cfg(feature = "pokedaisy")]
+        {
+            self.core == Core::Pokedaisy
+                && self
+                    .seated_cart()
+                    .is_some_and(|c| self.core.runs(c.platform))
+        }
+        #[cfg(not(feature = "pokedaisy"))]
+        {
+            false
+        }
+    }
+
+    pub fn set_companion_picture(&mut self, size: Option<(u32, u32)>) {
+        self.companion_picture = size;
+    }
+
+    pub fn set_companion_focused(&mut self, focused: bool) {
+        if !self.companion_seated() || !matches!(self.phase, Phase::Playing { .. }) {
+            self.companion_focused = None;
+            self.focus_at = None;
+            return;
+        }
+        let before = self.companion_focused.replace(focused);
+        if before.is_some_and(|b| b != focused) {
+            self.focus_at = Some(self.clock);
+        }
+    }
+
+    pub fn focus_glow(&self, screen: crate::screen::Screen) -> f32 {
+        let bottom = screen == crate::screen::Screen::Bottom;
+        match self.focus_at {
+            Some(at) if self.companion_focused == Some(bottom) => {
+                let faded = (self.clock - at - FOCUS_HOLD_MS) / FOCUS_FADE_MS;
+                1.0 - faded.clamp(0.0, 1.0) as f32
+            }
+            _ => 0.0,
+        }
+    }
+
+    fn draw_focus_border(&self, out: &mut Vec<Draw>) {
+        let glow = self.focus_glow(crate::screen::Screen::Top);
+        if glow <= 0.0 {
+            return;
+        }
+        let [r, g, b] = slot_gfx::FOCUS_COLOUR;
+        let canvas = self.canvas();
+        out.extend(
+            slot_gfx::border_rects(canvas.w, canvas.h).map(|[x, y, w, h]| Draw::Rect {
+                x,
+                y,
+                w,
+                h,
+                colour: [r, g, b, glow],
+            }),
+        );
     }
 
     fn ds_seated(&self) -> bool {
@@ -7525,20 +6785,7 @@ impl App {
             true => out.push(Draw::Game),
             false => self.draw_background(out),
         }
-        #[cfg(feature = "nds")]
-        {
-            let art = self.box_art.as_ref().filter(|a| {
-                self.seated_cart()
-                    .is_some_and(|c| c.stem == a.stem && c.platform == a.platform)
-            });
-            slot_ui::BoxScreen {
-                canvas: self.canvas(),
-                boxed: art.and_then(|a| a.boxed),
-                logo: art.and_then(|a| a.logo),
-                over_game,
-            }
-            .draw(out);
-        }
+        self.draw_top_art(over_game, out);
         match self.seated_cart().filter(|_| self.ds_seated()) {
             Some(cart) => self.draw_seated_mouth(&cart.stem, out),
             None => draw_empty_slot(self.canvas(), self.top_slot_faces(), out),
@@ -7551,6 +6798,33 @@ impl App {
             footer_ink(self.light()),
             out,
         );
+    }
+
+    pub fn top_art_cart(&self) -> Option<&Cart> {
+        match self.seated_cart() {
+            Some(cart) => Some(cart),
+            None if matches!(self.phase, Phase::Shelf) => self.selected_cart(),
+            None => None,
+        }
+    }
+
+    #[cfg(not(feature = "nds"))]
+    fn draw_top_art(&self, _over_game: bool, _out: &mut Vec<Draw>) {}
+
+    #[cfg(feature = "nds")]
+    fn draw_top_art(&self, over_game: bool, out: &mut Vec<Draw>) {
+        let art = self.box_art.as_ref().filter(|a| {
+            self.top_art_cart()
+                .is_some_and(|c| c.stem == a.stem && c.platform == a.platform)
+        });
+        slot_ui::BoxScreen {
+            canvas: self.canvas(),
+            boxed: art.and_then(|a| a.boxed),
+            logo: art.and_then(|a| a.logo),
+            title: art.and_then(|a| a.title),
+            over_game,
+        }
+        .draw(out);
     }
 
     fn draw_app(&self, below: bool, out: &mut Vec<Draw>) {
@@ -7644,7 +6918,6 @@ impl App {
                     wallpaper: self.quick_wallpaper_faces,
                     networks: self.quick_network_faces,
                     romm: self.quick_romm_faces,
-                    nickname: self.quick_nickname_faces,
                     faces: self.quick_menu_faces.as_ref(),
                     ground: self.menu_ground(),
                     palette: self.quick_palette_faces,
@@ -7657,7 +6930,7 @@ impl App {
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
-                        self.gauge(),
+                        self.hud_gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
                         out,
@@ -7724,9 +6997,6 @@ impl App {
                         footer_ink(self.light()),
                         out,
                     );
-                    if self.wifi_up() {
-                        slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
-                    }
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));
@@ -7739,7 +7009,10 @@ impl App {
                 self.draw_menu_footer(out);
                 return;
             }
-            Phase::Networks { .. } | Phase::NetworkScan { .. } | Phase::NetworkPage { .. } => {
+            Phase::Networks { .. }
+            | Phase::NetworkScan { .. }
+            | Phase::NetworkPage { .. }
+            | Phase::Apps { .. } => {
                 self.draw_networks(out);
                 return self.hud.draw(self.canvas(), self.now(), out);
             }
@@ -7775,7 +7048,7 @@ impl App {
                 if let Some((g, _)) = &self.guide {
                     g.draw(
                         self.canvas(),
-                        self.gauge(),
+                        self.hud_gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
                         out,
@@ -7786,7 +7059,7 @@ impl App {
                 if let Some(v) = &self.shot_viewer {
                     v.draw(
                         self.canvas(),
-                        self.gauge(),
+                        self.hud_gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
                         out,
@@ -7799,7 +7072,7 @@ impl App {
                     p.draw_photo(self.canvas(), out);
                     p.draw_chrome(
                         self.canvas(),
-                        self.gauge(),
+                        self.hud_gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
                         out,
@@ -7834,8 +7107,7 @@ impl App {
                 clock: None,
                 wallpaper: None,
                 networks: None,
-                romm: [None; 4],
-                nickname: None,
+                romm: [None; 5],
                 faces: self.quick_menu_faces.as_ref(),
                 ground: None,
                 palette: self.quick_palette_faces,
@@ -7848,7 +7120,7 @@ impl App {
             if row.page() != QuickRow::PLAY_SCREEN && !self.two_panels {
                 slot_ui::draw_corners(
                     self.canvas(),
-                    self.gauge(),
+                    self.hud_gauge(),
                     self.hud_bolt,
                     self.shelf_clock,
                     out,
@@ -7863,18 +7135,6 @@ impl App {
         }
         if let Some(menu) = self.game_menu {
             self.draw_game_menu(menu, out);
-        }
-        if let (Some(card), Some(faces)) = (&self.invite, self.invite_faces) {
-            let kind = card.heard.advert.kind;
-            let faces = InviteFaces {
-                art: self.link_sprites.map(|s| match kind {
-                    LinkKind::Cable => (s.plug_join, kind),
-                    LinkKind::Wireless => (s.adapter, kind),
-                }),
-                ..faces
-            };
-            let canvas = self.canvas();
-            crate::invite_card::draw_invite_card(out, &faces, (canvas.w as u32, canvas.h as u32));
         }
         self.hud.draw(self.canvas(), self.now(), out);
     }
@@ -7905,7 +7165,11 @@ impl App {
     }
 
     pub fn placeholder_bezel(&self) -> Option<[f32; 4]> {
-        self.table_panel().then_some(PLACEHOLDER_BEZEL)
+        let colour = match basic_panel(self.panel) {
+            true => [0.0, 0.0, 0.0, 1.0],
+            false => PLACEHOLDER_BEZEL,
+        };
+        (self.table_panel() && !self.own_picture()).then_some(colour)
     }
 
     fn table_panel(&self) -> bool {
@@ -7964,9 +7228,6 @@ impl App {
             footer_ink(self.light()),
             out,
         );
-        if self.wifi_up() {
-            slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
-        }
         shift_down(&mut out[start..], self.menu_footer_offset());
     }
 
@@ -9493,17 +8754,8 @@ impl App {
         self.link_step_faces = faces;
     }
 
-    pub fn set_link_fail_faces(
-        &mut self,
-        faces: Vec<(TexId, u32, u32)>,
-        hints: Vec<Option<(TexId, u32, u32)>>,
-    ) {
+    pub fn set_link_fail_faces(&mut self, faces: Vec<(TexId, u32, u32)>) {
         self.link_fail_faces = faces;
-        self.link_fail_hint_faces = hints;
-    }
-
-    pub fn set_link_fail_wireless_faces(&mut self, faces: Vec<Option<(TexId, u32, u32)>>) {
-        self.link_fail_wireless_faces = faces;
     }
 
     pub fn set_link_legend_faces(&mut self, faces: Vec<(TexId, u32)>) {
@@ -9755,13 +9007,9 @@ impl App {
                 .get(step.shown(self.radio.warmed()).index())
                 .copied(),
             GameMenu::Linked { .. } => self.link_linked_face,
-            GameMenu::Failed { fail, .. } => fail.shown().and_then(|i| {
-                let wireless = match self.link_hardware {
-                    LinkKind::Wireless => self.link_fail_wireless_faces.get(i).copied().flatten(),
-                    LinkKind::Cable => None,
-                };
-                wireless.or_else(|| self.link_fail_faces.get(i).copied())
-            }),
+            GameMenu::Failed { fail, .. } => fail
+                .shown()
+                .and_then(|i| self.link_fail_faces.get(i).copied()),
             GameMenu::Unplug { .. } => None,
         };
         if let Some((tex, w, h)) = line {
@@ -9773,22 +9021,6 @@ impl App {
                 tex,
                 alpha: 1.0,
             });
-            let hint = match menu {
-                GameMenu::Failed { fail, .. } => fail
-                    .shown()
-                    .and_then(|i| self.link_fail_hint_faces.get(i).copied().flatten()),
-                _ => None,
-            };
-            if let Some((hint_tex, hw, hh)) = hint {
-                out.push(Draw::Tex {
-                    x: canvas.centred(hw as f32).round(),
-                    y: LINK_TEXT_Y + h as f32 + REPAIR_GAP as f32,
-                    w: hw as f32,
-                    h: hh as f32,
-                    tex: hint_tex,
-                    alpha: 1.0,
-                });
-            }
         }
         let switchable = self.seated().is_some_and(|stem| self.link_switchable(stem));
         let (left, right): (&[LinkLegend], &[LinkLegend]) = match menu {
@@ -9899,6 +9131,7 @@ impl App {
         self.refused_from = None;
         self.sunlight_manual = None;
         self.stop_romm();
+        self.hold_for_sync(&cart, platform);
         if let Some(mark) = &self.loading {
             mark.set(&cart);
             self.marked = true;
@@ -9946,7 +9179,21 @@ impl App {
         };
         self.end_link();
         self.close_game_menu();
+        if self.sync_hold.take().is_some() {
+            self.romm_jobs.ask(RommJob::CancelSync);
+        }
+        self.post_sync = self.sync_ask(
+            crate::romm::SyncPhase::Post,
+            &cart,
+            self.platform,
+            self.core,
+        );
         self.flush_eject(&cart);
+        if self.eject_write.is_none() {
+            if let Some(ask) = self.post_sync.take() {
+                self.romm_jobs.ask(RommJob::Sync(ask));
+            }
+        }
         self.pending = None;
         self.refusal = None;
         self.refused_from = None;
@@ -10021,9 +9268,13 @@ impl App {
             return;
         }
         if let Some(h) = self.eject_write.take() {
+            let post = self.post_sync.take();
             if h.join().unwrap_or(false) {
                 self.state.cart = None;
                 self.state.cart_platform = None;
+                if let Some(ask) = post {
+                    self.romm_jobs.ask(RommJob::Sync(ask));
+                }
             }
         }
     }
@@ -10039,7 +9290,27 @@ impl App {
         )
     }
 
+    fn keeps_place(&self) -> bool {
+        if !self.on_android || self.link_active() || self.starting.is_some() {
+            return false;
+        }
+        match self.phase {
+            Phase::Playing { .. } => self.in_game_menu.is_some() || self.game_menu.is_some(),
+            Phase::Doze { .. } | Phase::SetClock { .. } => false,
+            _ => true,
+        }
+    }
+
+    pub fn keeps_screen_on(&self) -> bool {
+        matches!(self.phase, Phase::Playing { .. }) || self.server_open() || self.printout_open()
+    }
+
     fn doze(&mut self) {
+        self.away = true;
+        if self.keeps_place() {
+            self.save_guide_spot();
+            return self.flush_resume();
+        }
         self.cancel_fetch_art();
         self.stop_romm();
         self.abandon_server();
@@ -10049,7 +9320,6 @@ impl App {
         if self.link_active() {
             self.end_link();
         }
-        self.radio_down();
         if !self.updating() {
             self.update = None;
         }
@@ -10083,6 +9353,7 @@ impl App {
     }
 
     fn wake(&mut self) {
+        self.away = false;
         let Phase::Doze { cart } = &mut self.phase else {
             return;
         };
@@ -10148,7 +9419,19 @@ impl App {
         let seat =
             slot_store::core_for_platform(&root, &cart.stem, cart.platform, self.state.gb_core);
         let now = self.now();
-        let mut picker = CorePicker::open(Core::pair(cart.platform), seat, now);
+        let code = match cart.platform {
+            Platform::Gba => slot_store::header_code(&cart.rom).unwrap_or_default(),
+            Platform::Gb | Platform::Gbc => slot_store::gb::cached_header(&cart.rom)
+                .filter(|h| !h.japan)
+                .map_or_else(String::new, |h| h.title),
+            _ => String::new(),
+        };
+        let beside = match Core::pair(cart.platform).contains(&seat) {
+            true => seat,
+            false => self.state.gb_core,
+        };
+        let pair = Core::pair_for(cart.platform, &code, beside);
+        let mut picker = CorePicker::open(pair, seat, now);
         if self.core_faces_ready() {
             picker.start(now);
         }
@@ -10207,9 +9490,7 @@ impl App {
                 return;
             }
             self.link_hardware = LinkKind::Cable;
-            self.radio_down();
             self.radio.ask(RadioJob::Warm);
-            self.learn_game();
             self.game_menu = Some(GameMenu::Pick(self.last_role));
             return;
         }
@@ -10233,9 +9514,7 @@ impl App {
             .seated()
             .map_or(LinkKind::Cable, |stem| self.link_mode(stem).0);
         self.link_hardware = hardware;
-        self.radio_down();
         self.radio.ask(RadioJob::Warm);
-        self.learn_game();
         self.game_menu = Some(GameMenu::Pick(self.last_role));
     }
 
@@ -10253,11 +9532,15 @@ impl App {
     }
 
     fn end_link_from_menu(&mut self) {
+        self.end_link_with(Toast::LinkEnded);
+    }
+
+    fn end_link_with(&mut self, toast: Toast) {
         let role = self
             .link_client_id()
             .map_or(self.last_role, LinkRow::from_client_id);
         self.end_link();
-        self.hud.toast(Toast::LinkEnded, self.now());
+        self.hud.toast(toast, self.now());
         self.unplug(role);
     }
 
@@ -10395,6 +9678,11 @@ impl App {
             };
             self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
         }
+        let up = self.wifi_up();
+        let was = std::mem::replace(&mut self.romm_wifi_up, up);
+        if up && !was && self.romm.paired() {
+            self.romm_jobs.ask(RommJob::Refresh);
+        }
     }
 
     pub fn take_core_stale(&mut self) -> bool {
@@ -10434,7 +9722,6 @@ impl App {
                 | Phase::Unwrap { .. }
         ) && self.seated_cart().is_none()
             && !self.link_active()
-            && self.prejoin.is_none()
             && !self.shutting_down()
             && !self.state.wifi_off
             && (self.has_saved()
@@ -12244,45 +11531,13 @@ impl App {
         else {
             return;
         };
-        let (scale, well) = match scene.cart.platform {
-            Platform::Gba | Platform::Gbav => (
-                1.0,
-                [
-                    slot_ui::LABEL_X,
-                    slot_ui::LABEL_Y,
-                    slot_ui::LABEL_W,
-                    slot_ui::LABEL_H,
-                ],
-            ),
-            #[cfg(feature = "nds")]
-            Platform::Nds => (
-                1.0,
-                [
-                    slot_ui::DS_LABEL_X,
-                    slot_ui::DS_LABEL_Y,
-                    slot_ui::DS_LABEL_W,
-                    slot_ui::DS_LABEL_H,
-                ],
-            ),
-            Platform::Gb => (
-                0.72,
-                [
-                    slot_ui::GB_LABEL_X,
-                    slot_ui::GB_LABEL_Y,
-                    slot_ui::GB_LABEL_W,
-                    slot_ui::GB_LABEL_H,
-                ],
-            ),
-            Platform::Gbc => (
-                0.72,
-                [
-                    slot_ui::GBC_LABEL_X,
-                    slot_ui::GBC_LABEL_Y,
-                    slot_ui::GBC_LABEL_W,
-                    slot_ui::GBC_LABEL_H,
-                ],
-            ),
+        let Some(cart) = self
+            .carts()
+            .find(|c| c.platform == scene.cart.platform && c.stem == scene.cart.stem)
+        else {
+            return;
         };
+        let (scale, well) = crate::studio_view::peel_well(cart);
         let (fw, fh) = (tex.w as f32, tex.h as f32);
         let (w, h) = (fw * scale, fh * scale);
         let x = ((self.canvas().w - w) / 2.0).floor();
@@ -12711,18 +11966,85 @@ impl App {
         if self.shelf().carts.is_empty() {
             self.shelf_at = self.fallback_shelf();
         }
-        self.shelf_platform = slot_ui::Printed::default();
-        self.slot_letter = None;
-        self.shelf_named = None;
-        self.name_pending = true;
+        self.rename_shelf();
         self.core_stale = true;
         self.rescanned = true;
     }
 
     fn server_frame(&self) -> Option<(PrintFrame, PrintTextures)> {
-        match self.shutting_down() {
-            true => None,
-            false => self.server.as_ref()?.frame(self.now()),
+        if self.shutting_down() {
+            return None;
+        }
+        match &self.server {
+            Some(server) => server.frame(self.now()),
+            None => self.printout.as_ref()?.frame(self.now()),
+        }
+    }
+
+    fn open_romm_issues(&mut self) {
+        if self.romm_issues.is_empty() {
+            return;
+        }
+        let stamp = slot_ui::date_time_text(self.wall_secs(), self.clock_24h());
+        let lines = crate::romm::issue_slip(&self.romm_issues, &stamp);
+        let job = crate::print_scene::PaperJob::Lines(lines);
+        self.printout = Some(crate::print_scene::Printout::open(job, self.paper_scale()));
+    }
+
+    fn printout_input(&mut self, action: Action) {
+        let now = self.now();
+        let Some(printout) = &mut self.printout else {
+            return;
+        };
+        match action {
+            Action::GbaDown(Btn::B) => printout.stop(now),
+            Action::GbaDown(Btn::A) => printout.skip(now),
+            Action::GbaDown(Btn::Up) => printout.steer(now, -1.0),
+            Action::GbaDown(Btn::Down) => printout.steer(now, 1.0),
+            Action::GbaUp(Btn::Up | Btn::Down) => printout.steer(now, 0.0),
+            _ => {}
+        }
+    }
+
+    fn step_printout(&mut self) {
+        let now = self.now();
+        let Some(printout) = &mut self.printout else {
+            return;
+        };
+        printout.poll(now);
+        self.print_cues.extend(printout.cues(now));
+        if printout.finished(now) {
+            self.printout = None;
+        }
+    }
+
+    pub fn printout_open(&self) -> bool {
+        self.printout.is_some()
+    }
+
+    pub fn take_printout_art(&mut self) -> PrintArtState {
+        match &mut self.printout {
+            Some(printout) => printout.take_art(),
+            None => PrintArtState::Pending,
+        }
+    }
+
+    pub fn set_printout_tex(&mut self, tex: PrintTextures) {
+        if let Some(printout) = &mut self.printout {
+            printout.set_tex(tex);
+        }
+    }
+
+    pub fn printout_paper_up(&mut self, length: f32) {
+        if let Some(printout) = &mut self.printout {
+            printout.set_paper_up(length);
+        }
+    }
+
+    pub fn printout_art_failed(&mut self) {
+        let now = self.now();
+        if let Some(printout) = &mut self.printout {
+            printout.fail(now);
         }
     }
 
@@ -12811,6 +12133,92 @@ impl App {
         }
     }
 
+    pub fn set_launcher(&mut self, launcher: std::sync::Arc<dyn crate::apps::Launcher>) {
+        self.apps.set_launcher(launcher);
+    }
+
+    fn open_apps(&mut self) {
+        if let Some(root) = &self.root {
+            self.apps.read_hidden(root);
+        }
+        self.apps.ask();
+        self.phase = Phase::Apps {
+            at: 0,
+            choosing: false,
+        };
+    }
+
+    fn apps_input(&mut self, at: usize, choosing: bool, action: Action) {
+        let n = self.apps.rows(choosing).len();
+        let at = at.min(n.saturating_sub(1));
+        let swapped = |apps: &crate::apps::Apps| Phase::Apps {
+            at: apps.swapped_at(at, choosing),
+            choosing: !choosing,
+        };
+        self.phase = match action {
+            Action::GbaDown(Btn::Select) => swapped(&self.apps),
+            Action::GbaDown(Btn::B) if choosing => swapped(&self.apps),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => Phase::QuickMenu {
+                row: QuickRow::Apps,
+            },
+            Action::GbaDown(Btn::Up) if n > 0 => Phase::Apps {
+                at: (at + n - 1) % n,
+                choosing,
+            },
+            Action::GbaDown(Btn::Down) if n > 0 => Phase::Apps {
+                at: (at + 1) % n,
+                choosing,
+            },
+            Action::GbaDown(Btn::A) if choosing => return self.toggle_app(at),
+            Action::GbaDown(Btn::A) => {
+                if let Some(app) = self.apps.rows(false).get(at) {
+                    self.apps.launch(app);
+                }
+                return;
+            }
+            _ => return,
+        };
+    }
+
+    fn toggle_app(&mut self, at: usize) {
+        let Some(root) = &self.root else {
+            return;
+        };
+        let written = self.apps.toggle(at, root);
+        if let Err(e) = &written {
+            eprintln!("slot: hidden_apps.txt: {e}");
+        }
+        self.card_writes.wrote("hidden_apps.txt", &written);
+    }
+
+    pub fn rescan_library(&mut self) {
+        self.rescan.want();
+    }
+
+    fn rescan_quiet(&self) -> bool {
+        self.romm_quiet() && self.server.is_none() && !matches!(self.phase, Phase::Unwrap { .. })
+    }
+
+    fn rescan_tick(&mut self) {
+        if !self.rescan_quiet() {
+            return;
+        }
+        if let Some(root) = &self.root {
+            self.rescan.start(root);
+        }
+        let Some(carts) = self.rescan.take() else {
+            return;
+        };
+        let key = |c: &Cart| (c.platform as u8, c.rom.clone(), c.label.clone(), c.shell);
+        let mut was: Vec<_> = self.carts().map(key).collect();
+        let mut now: Vec<_> = carts.iter().map(key).collect();
+        was.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        now.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        if was != now {
+            self.adopt_rescan(carts);
+        }
+    }
+
     fn net_rows(&self) -> Vec<crate::networks::NetRow> {
         crate::networks::list_rows(self.wifi(), self.state.wifi_off)
     }
@@ -12834,36 +12242,32 @@ impl App {
             return;
         };
         let at = crate::networks::selected(&rows, pick);
-        let n = rows.len();
-        let to = match action {
-            Action::GbaDown(Btn::Up) if n > 0 => (at + n - 1) % n,
-            Action::GbaDown(Btn::Down) if n > 0 => (at + 1) % n,
-            Action::GbaDown(Btn::A) => {
-                if let Some(row) = rows.get(at).cloned() {
-                    self.pick_network(row);
-                }
-                return;
-            }
-            Action::GbaDown(Btn::B) | Action::QuickMenu => {
-                self.phase = Phase::QuickMenu {
-                    row: QuickRow::Networks,
-                };
-                return;
-            }
-            _ => return,
+        let back = Phase::QuickMenu {
+            row: QuickRow::Networks,
         };
-        self.phase = Phase::Networks {
-            pick: crate::networks::NetPick::of(&rows[to]),
-        };
+        self.net_list_input(action, rows, at, back, |pick| Phase::Networks { pick });
     }
 
     fn network_scan_input(&mut self, action: Action) {
-        use crate::networks::NetPick;
         let rows = crate::networks::scan_rows(self.wifi());
         let Phase::NetworkScan { pick } = &self.phase else {
             return;
         };
         let at = crate::networks::selected(&rows, pick);
+        let back = Phase::Networks {
+            pick: crate::networks::NetPick::Scan,
+        };
+        self.net_list_input(action, rows, at, back, |pick| Phase::NetworkScan { pick });
+    }
+
+    fn net_list_input(
+        &mut self,
+        action: Action,
+        rows: Vec<crate::networks::NetRow>,
+        at: usize,
+        back: Phase,
+        wrap: fn(crate::networks::NetPick) -> Phase,
+    ) {
         let n = rows.len();
         let to = match action {
             Action::GbaDown(Btn::Up) if n > 0 => (at + n - 1) % n,
@@ -12875,16 +12279,12 @@ impl App {
                 return;
             }
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
-                self.phase = Phase::Networks {
-                    pick: NetPick::Scan,
-                };
+                self.phase = back;
                 return;
             }
             _ => return,
         };
-        self.phase = Phase::NetworkScan {
-            pick: NetPick::of(&rows[to]),
-        };
+        self.phase = wrap(crate::networks::NetPick::of(&rows[to]));
     }
 
     fn pick_network(&mut self, row: crate::networks::NetRow) {
@@ -12935,7 +12335,11 @@ impl App {
 
     fn save_romm(&self) {
         if let Some(root) = &self.root {
-            let _ = self.romm.save(root);
+            let written = self.romm.save(root);
+            if let Err(e) = &written {
+                eprintln!("slot: romm.conf: {e}");
+            }
+            self.card_writes.wrote("romm.conf", &written);
         }
     }
 
@@ -13026,6 +12430,62 @@ impl App {
         }
     }
 
+    fn sync_ask(
+        &self,
+        phase: crate::romm::SyncPhase,
+        stem: &str,
+        platform: Platform,
+        core: Core,
+    ) -> Option<crate::romm::SyncAsk> {
+        if !self.romm.paired() || self.root.is_none() {
+            return None;
+        }
+        let rom = self
+            .shelves
+            .iter()
+            .flat_map(|(_, shelf)| shelf.carts.iter())
+            .find(|c| c.platform == platform && c.stem == stem)?
+            .rom
+            .clone();
+        Some(crate::romm::SyncAsk {
+            phase,
+            rom,
+            core: core.as_str().to_string(),
+        })
+    }
+
+    fn hold_for_sync(&mut self, stem: &str, platform: Platform) {
+        self.sync_hold = None;
+        if !self.wifi_up() {
+            return;
+        }
+        let Some(root) = &self.root else {
+            return;
+        };
+        let core = slot_store::core_for_platform(root, stem, platform, self.gb_core());
+        let Some(ask) = self.sync_ask(crate::romm::SyncPhase::Pre, stem, platform, core) else {
+            return;
+        };
+        self.sync_hold = Some((ask.rom.clone(), self.now() + SYNC_HOLD_MS));
+        self.romm_jobs.ask(RommJob::Sync(ask));
+    }
+
+    fn release_sync_hold(&mut self) {
+        if self
+            .sync_hold
+            .as_ref()
+            .is_some_and(|(_, until)| self.now() >= *until)
+        {
+            eprintln!("slot: romm: sync took too long, playing the card's save");
+            self.sync_hold = None;
+            self.romm_jobs.ask(RommJob::SyncTimedOut);
+        }
+    }
+
+    pub fn sync_holds(&self) -> bool {
+        self.sync_hold.is_some()
+    }
+
     fn gift_arrived(&mut self, platform: Platform, stem: &str) {
         if let Some(root) = self.root.clone() {
             self.gifts.add(&root, platform, stem);
@@ -13068,6 +12528,7 @@ impl App {
         unwrap_draws(
             &scene.frame(self.now()),
             tex,
+            self.unwrap_ink,
             (cart.platform, stem),
             |rect, out| shelf.draw_cart_at(shelf.index, rect, out),
             canvas,
@@ -13081,12 +12542,29 @@ impl App {
         self.unwrap_tex = Some(tex);
     }
 
+    pub fn set_unwrap_ink(&mut self, ink: Option<TexId>) {
+        self.unwrap_ink = ink;
+    }
+
+    pub fn unwrapping(&self) -> Option<(Platform, String)> {
+        let Phase::Unwrap { stem } = &self.phase else {
+            return None;
+        };
+        let shelf = self.shelf();
+        let cart = shelf.carts.get(shelf.index)?;
+        Some((cart.platform, stem.clone()))
+    }
+
     pub fn has_gifts(&self) -> bool {
         !self.gifts.is_empty()
     }
 
     pub fn gift_held(&self, platform: Platform, stem: &str) -> bool {
         self.gifts.holds(platform, stem)
+    }
+
+    pub fn gifts_on(&self, platform: Platform) -> bool {
+        self.gifts.holds_on(platform)
     }
 
     pub fn gift_wants(&self) -> Vec<(usize, (Platform, String))> {
@@ -13149,8 +12627,7 @@ impl App {
     fn take_romm_events(&mut self) {
         while let Some(event) = self.romm_jobs.take() {
             match event {
-                RommEvent::Paired { token, device_id } => {
-                    self.romm.token = Some(token);
+                RommEvent::Paired { device_id } => {
                     self.romm.device_id = Some(device_id);
                     self.romm_online = false;
                     self.save_romm();
@@ -13174,11 +12651,21 @@ impl App {
                 RommEvent::Note(note) => self.romm_note = Some(note),
                 RommEvent::NoteCleared => self.romm_note = None,
                 RommEvent::Online(up) => self.romm_online = up,
+                RommEvent::Issues(issues) => self.romm_issues = issues,
                 RommEvent::PairShow { url, code } if matches!(self.phase, Phase::RommPair) => {
                     self.pair_screen = PairScreen::Show { url, code };
                 }
                 RommEvent::PairFailed(fail) if matches!(self.phase, Phase::RommPair) => {
                     self.pair_screen = PairScreen::Failed(fail);
+                }
+                RommEvent::Synced { rom } => {
+                    if self
+                        .sync_hold
+                        .as_ref()
+                        .is_some_and(|(held, _)| *held == rom)
+                    {
+                        self.sync_hold = None;
+                    }
                 }
                 RommEvent::PairShow { .. } | RommEvent::PairFailed(_) => {}
             }
@@ -13301,11 +12788,6 @@ impl App {
                 self.romm.server = text.trim().to_string();
                 self.keyboard = None;
                 self.save_romm();
-            }
-            KeyboardFor::Nickname => {
-                self.state.nickname = crate::invite::cut_name(text.trim()).to_string();
-                self.keyboard = None;
-                self.persist();
             }
             KeyboardFor::RommPort => {
                 let port = match text.trim() {
@@ -13472,6 +12954,25 @@ impl App {
                     message: None,
                 })
             }
+            Phase::Apps { at, choosing } => {
+                let lines: Vec<crate::networks::Line> = self
+                    .apps
+                    .rows(*choosing)
+                    .into_iter()
+                    .map(|app| crate::networks::Line {
+                        label: app.label.clone(),
+                        value: None,
+                        lock: false,
+                        bars: None,
+                        check: choosing.then(|| self.apps.is_shown(app)),
+                    })
+                    .collect();
+                Some(NetScreen {
+                    selected: (*at).min(lines.len().saturating_sub(1)),
+                    lines,
+                    message: self.apps.message().filter(|_| !choosing),
+                })
+            }
             _ => None,
         }
     }
@@ -13503,6 +13004,15 @@ impl App {
                     PageRow::AutoJoin => Some("Change"),
                     PageRow::Forget => Some("Forget"),
                 }
+            }
+            Phase::Apps { at, choosing } => {
+                let rows = self.apps.rows(*choosing);
+                let app = rows.get((*at).min(rows.len().saturating_sub(1)))?;
+                Some(match (choosing, self.apps.is_shown(app)) {
+                    (false, _) => "Open",
+                    (true, true) => "Hide",
+                    (true, false) => "Show",
+                })
             }
             _ => None,
         }
@@ -13575,7 +13085,12 @@ impl App {
             canvas: self.canvas(),
         }
         .draw(out);
-        draw_empty_slot(self.canvas(), self.slot_faces, out);
+        match self.phase {
+            Phase::Apps { .. } => {
+                slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out)
+            }
+            _ => draw_empty_slot(self.canvas(), self.slot_faces, out),
+        }
         let Some(faces) = &self.quick_menu_faces else {
             return;
         };
@@ -13589,7 +13104,6 @@ impl App {
             "Cancel" => net.map_or(back, |n| n.cancel[light as usize]),
             _ => back,
         };
-        self.draw_side_legend(left, false, self.legend_y(), out);
         let right = match self.network_action() {
             Some("Open") => Some(open),
             Some("Change") => Some(change),
@@ -13598,8 +13112,18 @@ impl App {
             Some("Connect") => net.map(|n| n.connect[light as usize]),
             Some("Disconnect") => net.map(|n| n.disconnect[light as usize]),
             Some("Forget") => net.map(|n| n.forget[light as usize]),
+            Some("Show") => net.map(|n| n.show[light as usize]),
+            Some("Hide") => net.map(|n| n.hide[light as usize]),
             _ => None,
         };
+        if let (Phase::Apps { choosing, .. }, Some(net), Some(right)) = (&self.phase, net, right) {
+            let legends = match choosing {
+                true => vec![net.done[light as usize], right],
+                false => vec![back, net.edit[light as usize], right],
+            };
+            return self.draw_spread_legends(&legends, self.legend_y(), 1.0, out);
+        }
+        self.draw_side_legend(left, false, self.legend_y(), out);
         if let Some(right) = right {
             self.draw_side_legend(right, true, self.legend_y(), out);
         }
@@ -13677,9 +13201,7 @@ impl App {
             | UpdateState::Closing(_) => return None,
             UpdateState::Failed(f) => {
                 let (title, detail) = match f {
-                    UpdateFail::NoWifi => {
-                        ("Could not join Wi-Fi", "Check Wi-Fi in the System menu.")
-                    }
+                    UpdateFail::NoWifi => ("Could not join Wi-Fi", "Check Wi-Fi under General."),
                     UpdateFail::Offline => (
                         "Could not connect",
                         "Check the network has internet access.",
@@ -14231,9 +13753,6 @@ impl App {
             },
             GameMenu::Working { .. } => {
                 if action == Action::GbaDown(Btn::B) {
-                    if self.join_wait.is_some() {
-                        return self.close_game_menu();
-                    }
                     if let Some(starting) = &mut self.starting {
                         starting.starter.cancel();
                     }
@@ -14268,7 +13787,6 @@ impl App {
         if self.art_busy() {
             return self.refuse();
         }
-        self.radio_down();
         self.stop_romm();
         self.release_radio();
         if let Some(mut old) = self.starting.replace(LinkStarting { starter, client_id }) {
@@ -14301,29 +13819,20 @@ impl App {
     }
 
     fn pick_link(&mut self, role: LinkRow) {
-        self.pick_link_for(role, None);
-    }
-
-    fn pick_link_for(&mut self, role: LinkRow, join: Option<HostAp>) {
         let Some(stem) = self.seated().map(str::to_string) else {
             return;
         };
-        if role == LinkRow::Host {
-            eprintln!(
-                "slot: invite: host pressed at {:.0} ms",
-                crate::boot_time::ms()
-            );
-        }
-        let since = self.working_role(role.client_id()).1;
         let loaded = self.link_loaded.unwrap_or("auto");
-        let switching = self.link_core.is_some_and(|c| c != self.core);
-        if self.link_core.unwrap_or(self.core) == Core::Mgba {
+        if self.core == Core::Mgba {
             let player = role.client_id() as u8;
-            if self.link_player == Some(player) && !switching {
-                return self.begin_role(role, join, since);
+            if self.link_player == Some(player) {
+                return self.start_link(
+                    LinkStarter::spawn(role.role(), link_port()),
+                    role.client_id(),
+                );
             }
             if self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
-                return self.refuse_join(join);
+                return self.refuse();
             }
             self.link_player = Some(player);
             self.link_reload = Some((stem.clone(), loaded));
@@ -14334,24 +13843,23 @@ impl App {
                 from: self.link_hardware,
                 from_serial: loaded,
                 fallback: false,
-                join,
             });
             self.game_menu = Some(GameMenu::Working {
                 role,
                 step: LinkStep::Radio,
-                since,
+                since: self.now(),
             });
             return;
         }
         let (_, serial) = self.link_mode(&stem);
-        if serial == loaded && !switching {
-            return self.begin_role(role, join, since);
+        if serial == loaded {
+            return self.start_link(
+                LinkStarter::spawn(role.role(), link_port()),
+                role.client_id(),
+            );
         }
         if self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
-            return self.refuse_join(join);
-        }
-        if switching {
-            self.link_player = None;
+            return self.refuse();
         }
         self.link_reload = Some((stem.clone(), serial));
         self.reload = Some(Reload {
@@ -14361,27 +13869,12 @@ impl App {
             from: self.link_hardware.other(),
             from_serial: loaded,
             fallback: false,
-            join,
         });
         self.game_menu = Some(GameMenu::Working {
             role,
             step: LinkStep::Radio,
-            since,
+            since: self.now(),
         });
-    }
-
-    fn begin_role(&mut self, role: LinkRow, join: Option<HostAp>, since: Millis) {
-        match join {
-            Some(ap) => self.start_join(ap, since),
-            None => self.start_role(role, since),
-        }
-    }
-
-    fn refuse_join(&mut self, join: Option<HostAp>) {
-        if join.is_some() {
-            self.close_game_menu();
-        }
-        self.refuse();
     }
 
     fn refuse_seated(&mut self) {
@@ -14403,10 +13896,6 @@ impl App {
 
     fn close_game_menu(&mut self) {
         self.game_menu = None;
-        self.ble_off();
-        if self.prejoin.as_ref().is_some_and(|p| p.go_since.is_some()) {
-            self.drop_prejoin();
-        }
         if let Some(mut starting) = self.starting.take() {
             starting.starter.cancel();
         }
@@ -14442,25 +13931,7 @@ impl App {
                 }
                 self.starting = Some(starting);
             }
-            Some(LinkProgress::Hosting(ap)) => {
-                eprintln!(
-                    "slot: invite: host hotspot up at {:.0} ms",
-                    crate::boot_time::ms()
-                );
-                self.learn_game();
-                self.session = Some(crate::invite::new_session());
-                self.hosted = Some(ap);
-                self.advertise();
-                if self.hosted.is_some() {
-                    eprintln!(
-                        "slot: invite: host advert waits for the ROM CRC at {:.0} ms",
-                        crate::boot_time::ms()
-                    );
-                }
-                self.starting = Some(starting);
-            }
             Some(LinkProgress::Ready(link)) => {
-                self.ble_off();
                 let (role, worked) = self.working_role(starting.client_id);
                 self.game_menu = Some(GameMenu::Linked {
                     role,
@@ -14471,12 +13942,8 @@ impl App {
                 self.begin_link(starting.client_id);
                 self.link_transport = Some((starting.client_id, Box::new(link)));
             }
-            Some(LinkProgress::Failed(LinkFail::Cancelled)) => {
-                self.ble_off();
-                self.game_menu = None;
-            }
+            Some(LinkProgress::Failed(LinkFail::Cancelled)) => self.game_menu = None,
             Some(LinkProgress::Failed(fail)) => {
-                self.ble_off();
                 let (role, worked) = self.working_role(starting.client_id);
                 self.game_menu = Some(GameMenu::Failed {
                     role,
@@ -14510,7 +13977,6 @@ impl App {
         if self.link_active() {
             self.end_link();
         }
-        self.radio_down();
         self.close_game_menu();
         self.save_guide_spot();
         self.remember_shelf();
@@ -15501,10 +14967,4 @@ fn ds_eject_bottom(u: f32) -> Option<[f32; 3]> {
             ],
         )
     })
-}
-
-fn bios_of(bios: &[(Core, u32)], core: Core) -> u32 {
-    bios.iter()
-        .find(|(c, _)| *c == core)
-        .map_or(0, |(_, crc)| *crc)
 }

@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::atomic::atomic_write;
+use crate::config::CONFIG_DIR;
 use crate::platform::Platform;
 
 const CONTROLS_FILE: &str = "controls.txt";
@@ -23,14 +24,28 @@ pub enum Device {
     R2,
     Select,
     Start,
+    F1,
+    F2,
+    Lc,
+    Rc,
+    Logo,
 }
 
 impl Device {
     pub fn leads(self) -> bool {
-        matches!(self, Device::Select | Device::Start)
+        matches!(
+            self,
+            Device::Select
+                | Device::Start
+                | Device::F1
+                | Device::F2
+                | Device::Lc
+                | Device::Rc
+                | Device::Logo
+        )
     }
 
-    pub const ALL: [Device; 14] = [
+    pub const ALL: [Device; 19] = [
         Device::Up,
         Device::Down,
         Device::Left,
@@ -45,6 +60,11 @@ impl Device {
         Device::R2,
         Device::Select,
         Device::Start,
+        Device::F1,
+        Device::F2,
+        Device::Lc,
+        Device::Rc,
+        Device::Logo,
     ];
 
     pub fn key(self) -> &'static str {
@@ -63,6 +83,11 @@ impl Device {
             Device::R2 => "r2",
             Device::Select => "select",
             Device::Start => "start",
+            Device::F1 => "f1",
+            Device::F2 => "f2",
+            Device::Lc => "lc",
+            Device::Rc => "rc",
+            Device::Logo => "logo",
         }
     }
 
@@ -82,6 +107,11 @@ impl Device {
             Device::R2 => "R2",
             Device::Select => "SELECT",
             Device::Start => "START",
+            Device::F1 => "F1",
+            Device::F2 => "F2",
+            Device::Lc => "LC",
+            Device::Rc => "RC",
+            Device::Logo => "LOGO",
         }
     }
 
@@ -146,6 +176,21 @@ impl Binding {
             }
             (Device::Start, other) | (other, Device::Start) => {
                 Binding::with(Modifier::Button(Device::Start), other)
+            }
+            (Device::F1, other) | (other, Device::F1) => {
+                Binding::with(Modifier::Button(Device::F1), other)
+            }
+            (Device::F2, other) | (other, Device::F2) => {
+                Binding::with(Modifier::Button(Device::F2), other)
+            }
+            (Device::Lc, other) | (other, Device::Lc) => {
+                Binding::with(Modifier::Button(Device::Lc), other)
+            }
+            (Device::Rc, other) | (other, Device::Rc) => {
+                Binding::with(Modifier::Button(Device::Rc), other)
+            }
+            (Device::Logo, other) | (other, Device::Logo) => {
+                Binding::with(Modifier::Button(Device::Logo), other)
             }
             _ if (first as usize) < (second as usize) => {
                 Binding::with(Modifier::Button(first), second)
@@ -327,10 +372,14 @@ pub enum Shortcut {
     SunlightDown,
     Reset,
     Guide,
+    PokedaisyMenu,
+    PokedaisyQuick,
+    PokedaisyHud,
+    Menu,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 17] = [
+    pub const ALL: [Shortcut; 21] = [
         Shortcut::SaveState,
         Shortcut::LoadState,
         Shortcut::Screenshot,
@@ -348,7 +397,21 @@ impl Shortcut {
         Shortcut::SunlightDown,
         Shortcut::Reset,
         Shortcut::Guide,
+        Shortcut::PokedaisyMenu,
+        Shortcut::PokedaisyQuick,
+        Shortcut::PokedaisyHud,
+        Shortcut::Menu,
     ];
+
+    pub const POKEDAISY: [Shortcut; 3] = [
+        Shortcut::PokedaisyMenu,
+        Shortcut::PokedaisyQuick,
+        Shortcut::PokedaisyHud,
+    ];
+
+    pub fn offered(self) -> bool {
+        cfg!(feature = "pokedaisy") || !Shortcut::POKEDAISY.contains(&self)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -369,6 +432,11 @@ impl Shortcut {
             Shortcut::SunlightDown => "Sunlight Down",
             Shortcut::Reset => "Reset Game",
             Shortcut::Guide => "Guide",
+            Shortcut::PokedaisyMenu if cfg!(feature = "nds") => "PD Swap Focus",
+            Shortcut::PokedaisyMenu => "PD Menu",
+            Shortcut::PokedaisyQuick => "PD Quick Menu",
+            Shortcut::PokedaisyHud => "PD HUD Cursor",
+            Shortcut::Menu => "Menu",
         }
     }
 
@@ -391,6 +459,10 @@ impl Shortcut {
             Shortcut::SunlightDown => "sunlight_down",
             Shortcut::Reset => "reset",
             Shortcut::Guide => "guide",
+            Shortcut::PokedaisyMenu => "pokedaisy_menu",
+            Shortcut::PokedaisyQuick => "pokedaisy_quick_menu",
+            Shortcut::PokedaisyHud => "pokedaisy_hud_cursor",
+            Shortcut::Menu => "menu",
         }
     }
 
@@ -410,9 +482,14 @@ impl Shortcut {
             Shortcut::FastForward => Binding::plain(Device::R2),
             Shortcut::FastForwardToggle => None,
             Shortcut::Rewind => Binding::plain(Device::L2),
-            Shortcut::SunlightUp | Shortcut::SunlightDown | Shortcut::Reset | Shortcut::Guide => {
-                None
-            }
+            Shortcut::PokedaisyMenu => Binding::plain(Device::X),
+            Shortcut::PokedaisyQuick => Binding::plain(Device::Y),
+            Shortcut::SunlightUp
+            | Shortcut::SunlightDown
+            | Shortcut::Reset
+            | Shortcut::Guide
+            | Shortcut::PokedaisyHud
+            | Shortcut::Menu => None,
         }
     }
 
@@ -442,31 +519,11 @@ impl Controls {
     pub fn set_game(&mut self, button: GameButton, binding: Option<Binding>) {
         self.game[button.index()] = binding;
     }
-
-    fn text(&self) -> String {
-        GameButton::ALL
-            .iter()
-            .map(|g| format!("{}={}\n", g.key(), Binding::key(self.game(*g))))
-            .collect()
-    }
-
-    fn parse(text: &str) -> Controls {
-        let mut c = Controls::default();
-        for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
-            let game = GameButton::ALL
-                .into_iter()
-                .find(|g| g.key().eq_ignore_ascii_case(key.trim()));
-            if let (Some(g), Some(binding)) = (game, Binding::parse(value)) {
-                c.set_game(g, binding);
-            }
-        }
-        c
-    }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct ShortcutKeys {
-    keys: [Option<Binding>; 17],
+    keys: [Option<Binding>; 21],
 }
 
 impl Default for ShortcutKeys {
@@ -495,44 +552,70 @@ impl ShortcutKeys {
     }
 }
 
+fn read_bindings<A: Copy>(
+    root: &Path,
+    file: &str,
+    all: &[A],
+    key: fn(A) -> &'static str,
+) -> Vec<(A, Option<Binding>)> {
+    let text = std::fs::read_to_string(root.join(CONFIG_DIR).join(file)).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| l.split_once('='))
+        .filter_map(|(k, value)| {
+            let action = all
+                .iter()
+                .copied()
+                .find(|a| key(*a).eq_ignore_ascii_case(k.trim()))?;
+            Some((action, Binding::parse(value)?))
+        })
+        .collect()
+}
+
+fn write_bindings<A: Copy>(
+    root: &Path,
+    file: &str,
+    all: &[A],
+    key: fn(A) -> &'static str,
+    get: impl Fn(A) -> Option<Binding>,
+) -> std::io::Result<()> {
+    let text: String = all
+        .iter()
+        .map(|a| format!("{}={}\n", key(*a), Binding::key(get(*a))))
+        .collect();
+    atomic_write(&root.join(CONFIG_DIR).join(file), text.as_bytes())
+}
+
 pub fn read_shortcuts(root: &Path) -> ShortcutKeys {
     let mut keys = ShortcutKeys::default();
-    let Ok(text) = std::fs::read_to_string(root.join("Config").join(SHORTCUTS_FILE)) else {
-        return keys;
-    };
-    for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
-        let shortcut = Shortcut::ALL
-            .into_iter()
-            .find(|s| s.key().eq_ignore_ascii_case(key.trim()));
-        if let (Some(shortcut), Some(binding)) = (shortcut, Binding::parse(value)) {
-            keys.set(shortcut, binding);
-        }
+    for (shortcut, binding) in read_bindings(root, SHORTCUTS_FILE, &Shortcut::ALL, Shortcut::key) {
+        keys.set(shortcut, binding);
     }
     keys
 }
 
 pub fn write_shortcuts(root: &Path, keys: &ShortcutKeys) -> std::io::Result<()> {
-    let text: String = Shortcut::ALL
-        .iter()
-        .map(|s| format!("{}={}\n", s.key(), Binding::key(keys.get(*s))))
-        .collect();
-    write(&root.join("Config").join(SHORTCUTS_FILE), &text)
-}
-
-fn write(path: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    atomic_write(path, text.as_bytes())
+    let offered: Vec<Shortcut> = Shortcut::ALL.into_iter().filter(|s| s.offered()).collect();
+    write_bindings(root, SHORTCUTS_FILE, &offered, Shortcut::key, |s| {
+        keys.get(s)
+    })
 }
 
 pub fn read_controls(root: &Path) -> Controls {
-    std::fs::read_to_string(root.join("Config").join(CONTROLS_FILE))
-        .map_or_else(|_| Controls::default(), |text| Controls::parse(&text))
+    let mut c = Controls::default();
+    for (game, binding) in read_bindings(root, CONTROLS_FILE, &GameButton::ALL, GameButton::key) {
+        c.set_game(game, binding);
+    }
+    c
 }
 
 pub fn write_controls(root: &Path, c: &Controls) -> std::io::Result<()> {
-    write(&root.join("Config").join(CONTROLS_FILE), &c.text())
+    write_bindings(
+        root,
+        CONTROLS_FILE,
+        &GameButton::ALL,
+        GameButton::key,
+        |g| c.game(g),
+    )
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -626,24 +709,23 @@ pub const COLLECTION_ACTIONS: [CarouselAction; 2] = [
 
 pub fn read_carousel(root: &Path) -> CarouselKeys {
     let mut keys = CarouselKeys::default();
-    let Ok(text) = std::fs::read_to_string(root.join("Config").join(CAROUSEL_FILE)) else {
-        return keys;
-    };
-    for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
-        let action = CarouselAction::ALL
-            .into_iter()
-            .find(|a| a.key().eq_ignore_ascii_case(key.trim()));
-        if let (Some(action), Some(binding)) = (action, Binding::parse(value)) {
-            keys.set(action, binding);
-        }
+    for (action, binding) in read_bindings(
+        root,
+        CAROUSEL_FILE,
+        &CarouselAction::ALL,
+        CarouselAction::key,
+    ) {
+        keys.set(action, binding);
     }
     keys
 }
 
 pub fn write_carousel(root: &Path, keys: &CarouselKeys) -> std::io::Result<()> {
-    let text: String = CarouselAction::ALL
-        .iter()
-        .map(|a| format!("{}={}\n", a.key(), Binding::key(keys.get(*a))))
-        .collect();
-    write(&root.join("Config").join(CAROUSEL_FILE), &text)
+    write_bindings(
+        root,
+        CAROUSEL_FILE,
+        &CarouselAction::ALL,
+        CarouselAction::key,
+        |a| keys.get(a),
+    )
 }

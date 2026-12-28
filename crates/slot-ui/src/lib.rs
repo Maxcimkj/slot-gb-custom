@@ -62,13 +62,12 @@ pub use bitmaps::{
 };
 pub use board::{
     bare_board_face, baseos_cart_face, board_at, board_face, board_from, board_from_shaped,
-    board_in, board_x, board_zoom, chip_face, chip_face_text, chip_shadow_face, gb_chip_face,
-    gb_socket_face, grown, lid_at, lid_from, lid_from_shaped, lift_of, on_board, padded,
-    rom_marking, rom_marking_face, seats, shelf_cart, shelf_cart_at, shelf_cart_shaped, slide_of,
-    socket_face, socket_face_text, update_cart_face, Placed, Seats, BOARD_H, BOARD_W, BOARD_Y,
-    CHIP_H, CHIP_TIP, CHIP_U, CHIP_V, CHIP_W, FINGERS, FINGER_H, FINGER_Y, GBA_SEATS, HOP_LIFT,
-    LID_TURN, ROM_H, ROM_W, ROM_X, ROM_Y, SHADOW_H, SHADOW_W, SLIDE_SHARE, SLIDE_UP, SOCKET_H,
-    SOCKET_U, SOCKET_V, SOCKET_W, TURN_PAD,
+    board_in, board_x, chip_face, chip_face_text, chip_shadow_face, gb_chip_face, gb_socket_face,
+    grown, lid_at, lid_from, lid_from_shaped, lift_of, padded, rom_marking, rom_marking_face,
+    seats, shelf_cart, shelf_cart_at, shelf_cart_shaped, slide_of, socket_face, socket_face_text,
+    update_cart_face, Placed, Seats, BOARD_H, BOARD_W, BOARD_Y, CHIP_H, CHIP_TIP, CHIP_U, CHIP_V,
+    CHIP_W, FINGERS, FINGER_H, FINGER_Y, GBA_SEATS, HOP_LIFT, LID_TURN, ROM_H, ROM_W, ROM_X, ROM_Y,
+    SHADOW_H, SHADOW_W, SLIDE_SHARE, SLIDE_UP, SOCKET_H, SOCKET_U, SOCKET_V, SOCKET_W, TURN_PAD,
 };
 pub use cart::{
     bare_face, cart_backing, cart_box, cart_face, cart_face_with, cart_interior, cart_shadow,
@@ -87,7 +86,7 @@ pub use clock::{
 };
 pub use draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 pub use edit_text::{heading_text_face, stack_name_face};
-pub use footer::{draw_corners, draw_footer, draw_wifi_icon, footer_y, Printed, FOOTER_Y};
+pub use footer::{draw_corners, draw_footer, footer_y, Printed, FOOTER_Y};
 pub use guide::{
     cell, fitting_zoom, guide_help_face, mono_font, page_box, Guide, GuideGlyphs, GuideView,
     GUIDE_COLUMNS, GUIDE_HELP_HINT, GUIDE_HELP_TITLE, GUIDE_HINTS, GUIDE_ZOOMS, PAN_COLS,
@@ -108,9 +107,9 @@ pub use link_art::{
     PLUG_TIP_X, PLUG_W, PORT_H, PORT_W, PORT_Y,
 };
 pub use network_menu::{
-    bars_rect, lock_rect, net_bars_face, net_lock_face, net_row_top, net_window, pair_face,
-    pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetworkList, PairScreen, PairSlot,
-    PAIR_QR,
+    alert_face, bars_rect, check_box_face, lock_rect, net_bars_face, net_lock_face, net_row_top,
+    net_window, pair_face, pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetworkList,
+    PairScreen, PairSlot, PAIR_QR,
 };
 pub use plate::{
     arrows_hint_coloured, arrows_hint_face, arrows_hint_width, cap_width, hint_coloured, hint_face,
@@ -119,30 +118,33 @@ pub use plate::{
     HINT_EDGE, HINT_GAP, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{
-    draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
+    draw_album_chrome, photo_face, plate, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H,
+    PHOTO_W,
 };
-pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
+pub use power_menu::{menu_detail_face, menu_face, PowerChoice, MENU_PAD};
 pub use quick_menu::{
     add_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
-    quick_row_top, quick_row_top_at, quick_scroll, quick_value_face, quick_warning_value_face,
-    quick_window, repair_legends, small_prompt_legends, studio_legend, update_legends,
-    visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll, QuickValue,
-    StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
+    quick_label_face, quick_legend_faces, quick_pointer_face, quick_row_top, quick_row_top_at,
+    quick_scroll, quick_value_face, quick_warning_value_face, quick_window, repair_legends,
+    select_legend_face, studio_legend, update_legends, visible_rows, MenuGround, QuickMenu,
+    QuickMenuFaces, QuickRow, QuickScroll, QuickValue, StudioGlyph, QUICK_EDGE, QUICK_LABEL_X,
+    QUICK_PITCH, QUICK_VISIBLE,
 };
 pub use rebuild::{headline_face, rebuild_count_face, rebuild_title_face, RebuildScreen};
-pub use receipt::{receipt_blank, receipt_blank_at, receipt_face, receipt_face_at, ReceiptText};
+pub use receipt::{
+    receipt_blank, receipt_blank_at, receipt_face, receipt_face_at, receipt_lines_at,
+    receipt_lines_window_at, receipt_wrap, ReceiptLine, ReceiptText,
+};
 pub use refusal::Refusal;
 pub use shelf::{
     box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,
 };
 pub use shell::{
-    gb_plastics, gb_table_shells, gba_plastics, gba_shell_for, indexed_shell,
-    lookup_order_is_exact_then_family_then_default, shell_for, shell_presets, table_keys, Finish,
-    Shell, DEFAULT_SHELL, DMG_SHELL, DUAL_MODE_SHELL, GB_CLEAR_SHELL,
+    gba_shell_for, indexed_shell, shell_for, shell_presets, Finish, Shell, DEFAULT_SHELL,
+    DMG_SHELL, DUAL_MODE_SHELL, GB_CLEAR_SHELL,
 };
 pub use shot_viewer::{
     grid_cell, grid_rows_shown, thumbnail, ShotMode, ShotViewer, GRID_COLS, GRID_GAP, MAX_ZOOM,

@@ -4,9 +4,9 @@ use std::path::Path;
 use serde_json::{json, Value};
 use slot_store::{is_stamp, Cart, Core, StateRing};
 
-use super::games::{at, ok, refused};
+use super::games::at;
 use super::paths::Refused;
-use super::{Reply, Request};
+use super::{ok, refused, Reply, Request};
 
 const RESUME: &str = "resume";
 
@@ -52,6 +52,12 @@ fn listing(root: &Path, cart: &Cart) -> Reply {
         .filter_map(|c| core_entry(root, cart, c))
         .collect();
     Reply::json(json!({ "cores": cores }))
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn known(ring: &StateRing, stamp: &str) -> bool {
@@ -125,10 +131,11 @@ pub fn states(root: &Path, cart: &Cart, req: &Request) -> Reply {
             Err(r) => r,
         };
     }
-    let name = if thumb {
-        format!("{stamp}.png")
-    } else {
-        format!("{stamp}.state")
+    let name = match (resume, ring.find(stamp)) {
+        (true, _) => "resume.state".to_string(),
+        (false, Ok(e)) if thumb => file_name(&e.thumb),
+        (false, Ok(e)) => file_name(&e.state),
+        (false, Err(_)) => return Reply::error(404, "not found"),
     };
     match file_in(root, cart, core, &name) {
         Ok(p) if p.is_file() => Reply::file(p),

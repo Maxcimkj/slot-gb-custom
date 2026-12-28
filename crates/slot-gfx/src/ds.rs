@@ -5,27 +5,26 @@ use crate::surface::GfxError;
 pub const DS_SCREEN_W: u32 = 256;
 pub const DS_SCREEN_H: u32 = 192;
 
-const DS_FRAG: &str = r#"
+const DS_FRAG: &str = concat!(
+    r#"
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
 uniform sampler2D u_tex;
-uniform float u_half;
+uniform vec2 u_span;
 uniform float u_bright;
-uniform vec3 u_gain;
-uniform float u_saturation;
-uniform float u_contrast;
 varying vec2 v_uv;
+"#,
+    crate::shaders::grade_glsl!(),
+    r#"
 void main() {
-    vec2 uv = vec2(v_uv.x, (u_half + v_uv.y) * 0.5);
-    vec3 c = clamp(texture2D(u_tex, uv).rgb * u_bright, 0.0, 1.0);
-    c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.0 + u_saturation);
-    c = (c - 0.5) * (1.0 + u_contrast) + 0.5;
-    FRAG_COLOR = vec4(clamp(c, 0.0, 1.0) * u_gain, 1.0);
+    vec2 uv = vec2(v_uv.x, u_span.x + v_uv.y * u_span.y);
+    FRAG_COLOR = grade(clamp(texture2D(u_tex, uv).rgb * u_bright, 0.0, 1.0));
 }
-"#;
+"#
+);
 
 const FPS_FRAG: &str = r#"
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -39,6 +38,26 @@ void main() {
     FRAG_COLOR = vec4(texture2D(u_tex, v_uv).rgb, 1.0);
 }
 "#;
+
+const BORDER_FRAG: &str = r#"
+precision mediump float;
+uniform vec4 u_colour;
+void main() {
+    FRAG_COLOR = u_colour;
+}
+"#;
+
+pub const FOCUS_COLOUR: [f32; 3] = [1.0, 0.451, 0.192];
+
+pub fn border_rects(w: f32, h: f32) -> [[f32; 4]; 4] {
+    let t = (h / 100.0).round().max(1.0);
+    [
+        [0.0, 0.0, w, t],
+        [0.0, h - t, w, t],
+        [0.0, t, t, h - 2.0 * t],
+        [w - t, t, t, h - 2.0 * t],
+    ]
+}
 
 const GLYPH_W: usize = 3;
 const GLYPH_H: usize = 5;
@@ -102,8 +121,13 @@ pub enum DsScreen {
 }
 
 pub fn ds_rect(panel: (u32, u32)) -> [i32; 4] {
-    let k = (panel.0 / DS_SCREEN_W).min(panel.1 / DS_SCREEN_H).max(1);
-    let (w, h) = (DS_SCREEN_W * k, DS_SCREEN_H * k);
+    whole_rect(panel, (DS_SCREEN_W, DS_SCREEN_H))
+}
+
+pub fn whole_rect(panel: (u32, u32), picture: (u32, u32)) -> [i32; 4] {
+    let (pw, ph) = (picture.0.max(1), picture.1.max(1));
+    let k = (panel.0 / pw).min(panel.1 / ph).max(1);
+    let (w, h) = (pw * k, ph * k);
     [
         (panel.0 as i32 - w as i32) / 2,
         (panel.1 as i32 - h as i32) / 2,
@@ -113,7 +137,10 @@ pub fn ds_rect(panel: (u32, u32)) -> [i32; 4] {
 }
 
 pub fn ds_rect_powered(panel: (u32, u32), t: f32) -> [i32; 4] {
-    let [x, y, w, h] = ds_rect(panel);
+    powered(ds_rect(panel), t)
+}
+
+fn powered([x, y, w, h]: [i32; 4], t: f32) -> [i32; 4] {
     let (sw, sh) = crate::power::screen_squash(w as f32, h as f32, t);
     let (pw, ph) = (
         (w as f32 * sw).round() as i32,
@@ -128,7 +155,8 @@ pub struct DsPass {
     quad: Quad,
     rect: gl::types::GLint,
     target: gl::types::GLint,
-    half: gl::types::GLint,
+    span: gl::types::GLint,
+    companion: Option<(gl::types::GLuint, u32, u32)>,
     bright: gl::types::GLint,
     u_gain: gl::types::GLint,
     u_saturation: gl::types::GLint,
@@ -136,6 +164,7 @@ pub struct DsPass {
     grade: crate::grade::ColorGrade,
     fps_prog: gl::types::GLuint,
     fps_tex: gl::types::GLuint,
+    border_prog: gl::types::GLuint,
     overlay: Option<DsOverlay>,
     overlay_pass: crate::overlay::OverlayPass,
 }
@@ -171,9 +200,11 @@ impl DsPass {
             overlay_pass: crate::overlay::OverlayPass::new()?,
             fps_prog,
             fps_tex,
+            border_prog: crate::shaders::program(RECT_VERT, BORDER_FRAG)?,
             rect: crate::gl::uniform_location(prog, "u_rect"),
             target: crate::gl::uniform_location(prog, "u_target"),
-            half: crate::gl::uniform_location(prog, "u_half"),
+            span: crate::gl::uniform_location(prog, "u_span"),
+            companion: None,
             bright: crate::gl::uniform_location(prog, "u_bright"),
             u_gain: crate::gl::uniform_location(prog, "u_gain"),
             u_saturation: crate::gl::uniform_location(prog, "u_saturation"),
@@ -263,12 +294,91 @@ impl DsPass {
         if t <= 0.0 {
             return;
         }
-        let [x, y, w, h] = ds_rect_powered(panel, t);
+        let span = match screen {
+            DsScreen::Top => [0.0, 0.5],
+            DsScreen::Bottom => [0.5, 0.5],
+        };
+        self.draw_picture(self.tex, span, ds_rect_powered(panel, t), panel, t);
+        if t >= 1.0 {
+            self.draw_overlay(screen, panel);
+        }
+    }
+
+    pub fn upload_companion(&mut self, w: u32, h: u32, xrgb8888: &[u8]) {
+        if w == 0 || h == 0 || xrgb8888.len() < (w * h * 4) as usize {
+            return;
+        }
+        let tex = match self.companion {
+            Some((tex, tw, th)) if (tw, th) == (w, h) => tex,
+            old => {
+                if let Some((tex, _, _)) = old {
+                    unsafe { gl::DeleteTextures(1, &tex) };
+                }
+                let tex = crate::gl::texture(w, h, gl::NEAREST, gl::CLAMP_TO_EDGE, gl::BGRA, None);
+                self.companion = Some((tex, w, h));
+                tex
+            }
+        };
+        unsafe {
+            gl::BindTexture(gl::TEXTURE_2D, tex);
+            gl::PixelStorei(gl::UNPACK_ALIGNMENT, 1);
+            gl::TexSubImage2D(
+                gl::TEXTURE_2D,
+                0,
+                0,
+                0,
+                w as i32,
+                h as i32,
+                gl::BGRA,
+                gl::UNSIGNED_BYTE,
+                xrgb8888.as_ptr() as *const std::ffi::c_void,
+            );
+        }
+    }
+
+    pub fn draw_companion(&self, panel: (u32, u32), t: f32) {
+        self.clear(panel);
+        let Some((tex, w, h)) = self.companion.filter(|_| t > 0.0) else {
+            return;
+        };
+        let rect = powered(whole_rect(panel, (w, h)), t);
+        self.draw_picture(tex, [0.0, 1.0], rect, panel, t);
+    }
+
+    pub fn draw_border(&self, panel: (u32, u32), alpha: f32) {
+        if alpha <= 0.0 {
+            return;
+        }
+        let at = |name| crate::gl::uniform_location(self.border_prog, name);
+        let (w, h) = (panel.0 as f32, panel.1 as f32);
+        let [r, g, b] = FOCUS_COLOUR;
+        unsafe {
+            gl::Enable(gl::BLEND);
+            gl::BlendFunc(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
+            gl::UseProgram(self.border_prog);
+            gl::Uniform2f(at("u_target"), w, h);
+            gl::Uniform4f(at("u_colour"), r, g, b, alpha.min(1.0));
+        }
+        for [x, y, w, h] in border_rects(w, h) {
+            unsafe { gl::Uniform4f(at("u_rect"), x, y, w, h) };
+            self.quad.draw();
+        }
+        unsafe { gl::Disable(gl::BLEND) };
+    }
+
+    fn draw_picture(
+        &self,
+        tex: gl::types::GLuint,
+        span: [f32; 2],
+        [x, y, w, h]: [i32; 4],
+        panel: (u32, u32),
+        t: f32,
+    ) {
         unsafe {
             gl::Disable(gl::BLEND);
             gl::UseProgram(self.prog);
             gl::ActiveTexture(gl::TEXTURE0);
-            gl::BindTexture(gl::TEXTURE_2D, self.tex);
+            gl::BindTexture(gl::TEXTURE_2D, tex);
             gl::Uniform4f(self.rect, x as f32, y as f32, w as f32, h as f32);
             gl::Uniform2f(self.target, panel.0 as f32, panel.1 as f32);
             gl::Uniform1f(self.bright, crate::power::screen_brightness(t));
@@ -276,18 +386,9 @@ impl DsPass {
             gl::Uniform3f(self.u_gain, r, g, b);
             gl::Uniform1f(self.u_saturation, self.grade.saturation);
             gl::Uniform1f(self.u_contrast, self.grade.contrast);
-            gl::Uniform1f(
-                self.half,
-                match screen {
-                    DsScreen::Top => 0.0,
-                    DsScreen::Bottom => 1.0,
-                },
-            );
+            gl::Uniform2f(self.span, span[0], span[1]);
         }
         self.quad.draw();
-        if t >= 1.0 {
-            self.draw_overlay(screen, panel);
-        }
     }
 }
 
@@ -333,7 +434,11 @@ impl Drop for DsPass {
     fn drop(&mut self) {
         unsafe {
             gl::DeleteProgram(self.fps_prog);
+            gl::DeleteProgram(self.border_prog);
             gl::DeleteTextures(1, &self.fps_tex);
+            if let Some((tex, _, _)) = self.companion {
+                gl::DeleteTextures(1, &tex);
+            }
             gl::DeleteProgram(self.prog);
             gl::DeleteTextures(1, &self.tex);
         }

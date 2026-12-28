@@ -1,7 +1,7 @@
 use slot_input::{Action, Btn, Chord, Mod};
 use slot_store::{Binding, Device, Modifier, Shortcut};
 
-const PAIRS: [(Device, Btn); 14] = [
+const PAIRS: [(Device, Btn); 19] = [
     (Device::Up, Btn::Up),
     (Device::Down, Btn::Down),
     (Device::Left, Btn::Left),
@@ -16,6 +16,11 @@ const PAIRS: [(Device, Btn); 14] = [
     (Device::R2, Btn::R2),
     (Device::Select, Btn::Select),
     (Device::Start, Btn::Start),
+    (Device::F1, Btn::F1),
+    (Device::F2, Btn::F2),
+    (Device::Lc, Btn::Lc),
+    (Device::Rc, Btn::Rc),
+    (Device::Logo, Btn::Logo),
 ];
 
 pub fn device_btn(d: Device) -> Btn {
@@ -59,5 +64,9 @@ pub(super) fn shortcut_action(s: Shortcut) -> Action {
         Shortcut::SunlightDown => Action::SunlightDown,
         Shortcut::Reset => Action::Reset,
         Shortcut::Guide => Action::Guide,
+        Shortcut::Menu => Action::MenuButton,
+        Shortcut::PokedaisyMenu => Action::CoreMenu,
+        Shortcut::PokedaisyQuick => Action::CoreQuickMenu,
+        Shortcut::PokedaisyHud => Action::CoreHud,
     }
 }

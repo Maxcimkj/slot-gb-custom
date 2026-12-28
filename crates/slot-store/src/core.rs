@@ -13,13 +13,25 @@ pub enum Core {
     Gambatte,
     #[cfg(feature = "nds")]
     Dsperate,
+    #[cfg(feature = "pokedaisy")]
+    Pokedaisy,
 }
 
 impl Core {
-    #[cfg(not(feature = "nds"))]
+    #[cfg(not(any(feature = "nds", feature = "pokedaisy")))]
     pub const ALL: [Core; 3] = [Core::Mgba, Core::Gpsp, Core::Gambatte];
-    #[cfg(feature = "nds")]
+    #[cfg(all(feature = "nds", not(feature = "pokedaisy")))]
     pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Dsperate];
+    #[cfg(all(feature = "pokedaisy", not(feature = "nds")))]
+    pub const ALL: [Core; 4] = [Core::Mgba, Core::Gpsp, Core::Gambatte, Core::Pokedaisy];
+    #[cfg(all(feature = "nds", feature = "pokedaisy"))]
+    pub const ALL: [Core; 5] = [
+        Core::Mgba,
+        Core::Gpsp,
+        Core::Gambatte,
+        Core::Dsperate,
+        Core::Pokedaisy,
+    ];
 
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -28,6 +40,8 @@ impl Core {
             Core::Gambatte => "gambatte",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
+            #[cfg(feature = "pokedaisy")]
+            Core::Pokedaisy => "pokedaisy",
         }
     }
 
@@ -42,6 +56,8 @@ impl Core {
             Core::Gambatte => "Gambatte",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
+            #[cfg(feature = "pokedaisy")]
+            Core::Pokedaisy => "PokeDaisy",
         }
     }
 
@@ -52,6 +68,8 @@ impl Core {
             "gambatte" => Some(Core::Gambatte),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
+            #[cfg(feature = "pokedaisy")]
+            "pokedaisy" => Some(Core::Pokedaisy),
             _ => None,
         }
     }
@@ -65,7 +83,20 @@ impl Core {
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             #[cfg(feature = "nds")]
             Core::Dsperate => false,
+            #[cfg(feature = "pokedaisy")]
+            Core::Pokedaisy => platform != Platform::Gbav,
         }
+    }
+
+    pub fn pair_for(platform: Platform, code: &str, seat: Core) -> [Core; 2] {
+        #[cfg(feature = "pokedaisy")]
+        if pokedaisy_plays(platform, code) {
+            let [first, second] = Core::pair(platform);
+            let other = if seat == second { second } else { first };
+            return [other, Core::Pokedaisy];
+        }
+        let _ = (code, seat);
+        Core::pair(platform)
     }
 
     pub fn pair(platform: Platform) -> [Core; 2] {
@@ -75,6 +106,28 @@ impl Core {
             #[cfg(feature = "nds")]
             Platform::Nds => [Core::Dsperate, Core::Dsperate],
         }
+    }
+}
+
+#[cfg(feature = "pokedaisy")]
+const POKEDAISY_CODES: [&str; 5] = ["AXV", "AXP", "BPR", "BPG", "BPE"];
+
+#[cfg(feature = "pokedaisy")]
+const POKEDAISY_TITLES: [&str; 6] = [
+    "POKEMON RED",
+    "POKEMON BLU",
+    "POKEMON YEL",
+    "POKEMON_GLD",
+    "POKEMON_SLV",
+    "PM_CRYSTAL",
+];
+
+#[cfg(feature = "pokedaisy")]
+pub fn pokedaisy_plays(platform: Platform, code: &str) -> bool {
+    match platform {
+        Platform::Gba => code.len() == 4 && POKEDAISY_CODES.iter().any(|c| code.starts_with(c)),
+        Platform::Gb | Platform::Gbc => POKEDAISY_TITLES.contains(&code),
+        _ => false,
     }
 }
 
@@ -107,18 +160,10 @@ pub fn write_selected_core(
     stem: &str,
     core: Core,
 ) -> std::io::Result<()> {
-    let path = root.join(SELECTED_CORE_FILE);
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    let bare = crate::ini::set(&existing, stem, None)?;
-    let out = crate::ini::set(&bare, &core_key(platform, stem), Some(core.as_str()))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    crate::atomic::atomic_write(&path, out.as_bytes())
+    crate::ini::edit(root, SELECTED_CORE_FILE, |text| {
+        let bare = crate::ini::set(&text, stem, None)?;
+        crate::ini::set(&bare, &core_key(platform, stem), Some(core.as_str()))
+    })
 }
 
 fn core_key(platform: Platform, stem: &str) -> String {

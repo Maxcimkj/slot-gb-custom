@@ -34,9 +34,10 @@ mod surface;
 
 #[cfg(target_os = "android")]
 pub use android::AndroidSurface;
-pub use draw::{paper_bounds, paper_flap_shows, Draw, TexId};
+pub use draw::{paper_bounds, paper_bow_ends, paper_flap_shows, Draw, TexId};
 pub use ds::{
-    ds_rect, ds_rect_powered, fps_text, DsOverlay, DsPass, DsScreen, DS_SCREEN_H, DS_SCREEN_W,
+    border_rects, ds_rect, ds_rect_powered, fps_text, DsOverlay, DsPass, DsScreen, DS_SCREEN_H,
+    DS_SCREEN_W, FOCUS_COLOUR,
 };
 pub use fbdev::{egl_error, panel_mode, panel_size, FbdevSurface};
 pub use fbo::{canvas_size, Compositor, BACKDROP};
@@ -56,7 +57,7 @@ pub use kms::{
 };
 #[cfg(unix)]
 pub use kms_atomic::{atomic_plan, primary_plane_for, AtomicIds, PlaneInfo, PLANE_TYPE_PRIMARY};
-pub use layout::{canvas_scale, fills, panel_pixels, Canvas};
+pub use layout::{basic_panel, canvas_scale, fills, panel_pixels, Canvas, BASIC_PANELS};
 pub use lcd3x::{lcd3x_factors, lcd3x_mask, ScreenEffect};
 pub use overlay::{Overlay, OverlayPass};
 pub use pipeline::{SCALE, SRC_H, SRC_W, WHOLE_TEXTURE};

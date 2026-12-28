@@ -10,27 +10,22 @@ vars:
   ANDROID_NDK:
     sh: echo "${ANDROID_NDK:-$HOME/Library/Android/sdk/ndk/30.0.15729638}"
   ANDROID_LIBS: vendor/android/arm64-v8a
+  ANDROID_POKEDAISY: vendor/android/pokedaisy
   ANDROID_SDK:
     sh: echo "${ANDROID_HOME:-$HOME/Library/Android/sdk}"
   ANDROID_BUILD_TOOLS: '{{.ANDROID_SDK}}/build-tools/36.1.0'
-  DSPERATE_COMMIT: 47057892061017ea46c0d82c4c75cfd77b3e5ca9
+  DSPERATE_COMMIT: 6e87946d10732cd6d56b6399bdf4d53029086b42
+  POKEDAISY_COMMIT: dc7ffec2542672a972e3d59f44b3783bf6a81b3f
   EXFATPROGS_VERSION: 1.4.3
   EXFATPROGS_SHA256: 4b5052cba6ff9f6dcb1c63eeeac328620472c5b0b3caf3d38e4ada50e75469d3
   SLOT_IN_PROCESS: >-
-    --test bios --test core --test core_options --test e2e --test emu --test gb_palette_recolour --test gpsp --test gambatte_save
-    --test link_ui --test mgba_gb_link --test mgba_link --test render_colour_correction
-    --test render_gb_palette --test render_picture_modes --test render
-    --test render_in_game_menu --test render_power_wake --test render_quick_menu
-    --test render_shelf --test render_shelves --test render_screenshot --test render_gallery_stress --test render_clock
+    --test bios --test core --test core_options --test e2e --test emu --test gpsp --test gambatte_save
+    --test link_ui --test mgba_gb_link --test mgba_link --test render --test render_gallery_stress
   IN_PROCESS: >-
     (package(slot) & (binary(bios) | binary(core) | binary(core_options) | binary(e2e) | binary(emu)
-    | binary(gb_palette_recolour) | binary(gpsp) | binary(gambatte_save) | binary(link_ui) | binary(mgba_gb_link)
-    | binary(mgba_link) | binary(render_colour_correction) | binary(render_gb_palette)
-    | binary(render_picture_modes) | binary(render) | binary(render_in_game_menu)
-    | binary(render_power_wake) | binary(render_quick_menu) | binary(render_shelf)
-    | binary(render_shelves) | binary(render_screenshot) | binary(render_gallery_stress) | binary(render_clock)))
-    | (package(slot-gfx) & binary(pipeline)) | (package(slot-ui) & binary(render_row_edges))
-    | (package(slot-retro) & (binary(options) | binary(netpacket) | binary(libretro)))
+    | binary(gpsp) | binary(gambatte_save) | binary(link_ui) | binary(mgba_gb_link)
+    | binary(mgba_link) | binary(render) | binary(render_gallery_stress)))
+    | (package(slot-retro) & binary(libretro))
 
 tasks:
   default:
@@ -56,9 +51,7 @@ tasks:
     cmds:
       - cargo nextest run --workspace --features slot/romm --no-fail-fast -E 'not ({{.IN_PROCESS}})'
       - cargo test -p slot --no-fail-fast {{.SLOT_IN_PROCESS}}
-      - cargo test -p slot-gfx --test pipeline
-      - cargo test -p slot-ui --test render_row_edges
-      - cargo test -p slot-retro --test options --test netpacket --test libretro
+      - cargo test -p slot-retro --test libretro
       - task: test:nds
 
   test:nds:
@@ -117,6 +110,15 @@ tasks:
     cmds:
       - cargo clippy --keep-going --workspace --all-targets --features slot/nds -- -D warnings
       - cargo clippy --keep-going -p slot --no-default-features --features device,nds -- -D warnings
+
+  lint:android:
+    desc: Clippy the Android app, with and without PokeDaisy, which the other lints never compile
+    env:
+      CC_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android31-clang'
+      AR_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar'
+    cmds:
+      - cargo clippy --keep-going -p slot-android --target aarch64-linux-android --target-dir target-android -- -D warnings
+      - cargo clippy --keep-going -p slot-android --target aarch64-linux-android --target-dir target-android --features pokedaisy -- -D warnings
 
   tag:
     desc: >-
@@ -281,7 +283,7 @@ tasks:
       - cargo run --release -p slot
 
   run:4x3:
-    desc: Run in a 4:3 window, as on the RG35XXSP, with the bezel around the screen
+    desc: Run in a 4:3 window, as on the RG35XXSP
     deps: [ core, web ]
     env:
       SLOT_ROOT: '{{.SLOT_ROOT | default "./sdcard"}}'
@@ -335,6 +337,23 @@ tasks:
     cmds:
       - bun install --frozen-lockfile
       - bun run build
+
+  web:android:
+    desc: Build the Server web page for the Android app, without the boot logo page, into web/dist-android
+    dir: web
+    sources:
+      - src/**/*
+      - public/**/*
+      - index.html
+      - package.json
+      - vite.config.ts
+    generates:
+      - dist-android/index.html
+    cmds:
+      - bun install --frozen-lockfile
+      - bun run type-check
+      - bun run build-only --mode android --outDir dist-android
+      - rm -f dist-android/bootlogo.bmp
 
   site:
     desc: Serve the docs site locally with live reload, ADDR defaults to localhost:8000
@@ -491,6 +510,26 @@ tasks:
       - cp vendor/gambatte_libretro.so.meta vendor/gambatte-src.meta
       - 'echo "built vendor/gambatte_libretro.so from vendor/gambatte-src.tar.gz @ {{.GAMBATTE_COMMIT}}"'
 
+  core:pokedaisy:
+    desc: Build the aarch64 linux PokeDaisy GBA and Game Boy cores for the RG DS+ from its pinned sources. It never ships
+    status:
+      - test -f vendor/pokedaisy_gba_libretro.so
+      - test -f vendor/pokedaisy_gbc_libretro.so
+      - test "$(cat vendor/pokedaisy_gba_libretro.so.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh stamp {{.POKEDAISY_COMMIT}})"
+      - test "$(cat vendor/pokedaisy_gbc_libretro.so.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh stamp {{.POKEDAISY_COMMIT}})"
+    cmds:
+      - rm -f vendor/pokedaisy_gba_libretro.so vendor/pokedaisy_gba_libretro.so.meta vendor/pokedaisy_gbc_libretro.so vendor/pokedaisy_gbc_libretro.so.meta
+      - sh cores/pokedaisy/build.sh fetch {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src
+      - task: device:sh
+        vars:
+          CMD: >-
+            sh cores/pokedaisy/build.sh build {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src
+            target-device/pokedaisy vendor/pokedaisy_gba_libretro.so vendor/pokedaisy_gbc_libretro.so
+      - file vendor/pokedaisy_gba_libretro.so | grep -q aarch64
+      - file vendor/pokedaisy_gbc_libretro.so | grep -q aarch64
+      - 'echo "built vendor/pokedaisy_gba_libretro.so"'
+      - 'echo "built vendor/pokedaisy_gbc_libretro.so"'
+
   core:gambatte:update:
     desc: Refetch Gambatte's source archive and rebuild the core from it, even if the set is current
     cmds:
@@ -523,6 +562,24 @@ tasks:
         done
       - 'echo "built the Android cores in {{.ANDROID_LIBS}}"'
 
+  core:android:pokedaisy:
+    desc: Build the PokeDaisy GBA and Game Boy cores for arm64 Android from its pinned sources. It never ships
+    env:
+      ANDROID_NDK: '{{.ANDROID_NDK}}'
+    status:
+      - test -f {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so
+      - test -f {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so
+      - test "$(cat {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh android-stamp {{.POKEDAISY_COMMIT}})"
+      - test "$(cat {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so.meta 2>/dev/null)" = "$(sh cores/pokedaisy/build.sh android-stamp {{.POKEDAISY_COMMIT}})"
+    cmds:
+      - rm -f {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so.meta {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so.meta
+      - sh cores/pokedaisy/build.sh fetch {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src
+      - sh cores/pokedaisy/build.sh build-android {{.POKEDAISY_COMMIT}} vendor/pokedaisy-src target-android/pokedaisy {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so
+      - file {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so | grep -q 'ARM aarch64'
+      - file {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so | grep -q 'ARM aarch64'
+      - 'echo "built {{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so"'
+      - 'echo "built {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so"'
+
   build:android:
     desc: Build libslot_android.so for arm64 Android into target-android
     env:
@@ -531,11 +588,16 @@ tasks:
       AR_aarch64_linux_android: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-ar'
       CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: '{{.ANDROID_NDK}}/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android31-clang'
     cmds:
-      - cargo build -p slot-android --release --target aarch64-linux-android --target-dir target-android
+      - cargo build -p slot-android --release --target aarch64-linux-android --target-dir target-android{{if .FEATURES}} --features {{.FEATURES}}{{end}}
 
-  apk:
-    desc: Package slot for Android as a debug-signed APK at target-android/slot-debug.apk
-    deps: [ build:android, core:android, web ]
+  apk:package:
+    desc: Package slot for Android as an unsigned, aligned APK at target-android/apk/aligned.apk
+    internal: true
+    deps:
+      - task: build:android
+        vars: { FEATURES: '{{.FEATURES}}' }
+      - core:android
+      - web:android
     vars:
       OUT: target-android/apk
     cmds:
@@ -548,22 +610,118 @@ tasks:
         "$bt/aapt2" link -o "$out/base.apk" --manifest android/AndroidManifest.xml \
           -I {{.ANDROID_SDK}}/platforms/android-31/android.jar \
           --min-sdk-version 31 --target-sdk-version 32 \
-          --version-code 1 --version-name "$(git describe --tags --always)" \
+          --version-code {{.VERSION_CODE | default "1"}} --version-name "{{.VERSION_NAME | default "$(git describe --tags --always)"}}" \
           "$out/res.zip"
         cp target-android/aarch64-linux-android/release/libslot_android.so "$out/stage/lib/arm64-v8a/"
-        for so in {{.ANDROID_LIBS}}/*.so; do cp "$so" "$out/stage/lib/arm64-v8a/lib$(basename "$so")"; done
+        for so in {{.ANDROID_LIBS}}/*.so {{.EXTRA_CORE}}; do cp "$so" "$out/stage/lib/arm64-v8a/lib$(basename "$so")"; done
         mkdir -p "$out/stage/assets/web"
-        cp -R web/dist/. "$out/stage/assets/web/"
-        (cd web/dist && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-16)" "$f"; done) > "$out/stage/assets/web.list"
+        cp -R web/dist-android/. "$out/stage/assets/web/"
+        (cd web/dist-android && find . -type f | sed 's|^\./||' | LC_ALL=C sort | while read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-16)" "$f"; done) > "$out/stage/assets/web.list"
+        if [ -n "{{.LICENSES}}" ]; then
+          l="$out/stage/assets/licenses"
+          cp -R licenses "$l"
+          rm "$l/exfatprogs-GPL-2.0.txt"
+          for core in gpsp gambatte; do
+            sha="$(cat "vendor/$core-src.sha")"
+            cp "vendor/$core-src.tar.gz" "$l/$core-$sha.tar.gz"
+            cp "{{.ANDROID_LIBS}}/${core}_libretro.so.meta" "$l/$core-$sha.meta"
+          done
+          commit="$(grep '^commit=' {{.ANDROID_LIBS}}/mgba_libretro.so.meta | cut -d= -f2)"
+          cp {{.ANDROID_LIBS}}/mgba_libretro.so.meta "$l/mgba-$commit.meta"
+          for core in mgba gpsp gambatte; do
+            for p in cores/$core/*.patch; do cp "$p" "$l/$core-$(basename "$p")"; done
+          done
+        fi
         (cd "$out/stage" && zip -qr ../base.apk lib assets)
         "$bt/zipalign" -P 16 -f 4 "$out/base.apk" "$out/aligned.apk"
-        "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
-          --out target-android/slot-debug.apk "$out/aligned.apk"
+
+  apk:debug:
+    desc: Package slot for Android, signed with the debug key, at target-android/slot-debug.apk
+    cmds:
+      - task: apk:package
+      - |
+        set -euo pipefail
+        "{{.ANDROID_BUILD_TOOLS}}/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+          --out target-android/slot-debug.apk target-android/apk/aligned.apk
       - 'echo "built target-android/slot-debug.apk"'
+
+  apk:debug:pokedaisy:
+    desc: Package slot for Android with the PokeDaisy core to try, at target-android/slot-pokedaisy-debug.apk. It never ships
+    deps: [ core:android:pokedaisy ]
+    cmds:
+      - task: apk:package
+        vars:
+          FEATURES: pokedaisy
+          EXTRA_CORE: '{{.ANDROID_POKEDAISY}}/pokedaisy_libretro.so {{.ANDROID_POKEDAISY}}/pokedaisy_gbc_libretro.so'
+      - |
+        set -euo pipefail
+        "{{.ANDROID_BUILD_TOOLS}}/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+          --out target-android/slot-pokedaisy-debug.apk target-android/apk/aligned.apk
+      - 'echo "built target-android/slot-pokedaisy-debug.apk"'
+
+  apk:release:
+    desc: >-
+      Build the Android release of a version task tag made, eg task apk:release VERSION=v1.17.0, from a clean
+      worktree of that tag, signed with the key named by SLOT_KEYSTORE (a full path), SLOT_KEY_ALIAS,
+      SLOT_KEYSTORE_PASS and SLOT_KEY_PASS, at target-android/slot-VERSION-konkr.apk. It publishes nothing
+    requires:
+      vars: [ VERSION ]
+    vars:
+      WT: '{{.ROOT_DIR}}/.worktrees/apk-release'
+    preconditions:
+      - sh: echo "{{.VERSION}}" | grep -qE '^v[0-9]+\.[0-9]{1,3}\.[0-9]{1,3}$'
+        msg: VERSION has to look like v1.17.0
+      - sh: >-
+          git cat-file tag "refs/tags/{{.VERSION}}" 2>/dev/null | grep -qx "Checked: $(git rev-parse -q --verify "refs/tags/{{.VERSION}}^{commit}")"
+        msg: '{{.VERSION}} was not made by task tag, so its checks never ran'
+      - sh: '[ -n "${SLOT_KEYSTORE:-}" ] && [ -n "${SLOT_KEY_ALIAS:-}" ] && [ -n "${SLOT_KEYSTORE_PASS:-}" ] && [ -n "${SLOT_KEY_PASS:-}" ]'
+        msg: >-
+          A release APK needs SLOT_KEYSTORE (the keystore file), SLOT_KEY_ALIAS, SLOT_KEYSTORE_PASS
+          and SLOT_KEY_PASS; it is never signed with the debug key
+      - sh: 'case "${SLOT_KEYSTORE:-}" in /*) [ -f "$SLOT_KEYSTORE" ] ;; *) false ;; esac'
+        msg: SLOT_KEYSTORE is not the full path of a keystore file
+      - sh: '! pgrep -x cargo >/dev/null && ! pgrep -x rustc >/dev/null'
+        msg: Another build is running, wait for it to finish
+    cmds:
+      - git worktree remove --force "{{.WT}}" 2>/dev/null || true
+      - git worktree add --detach "{{.WT}}" "refs/tags/{{.VERSION}}"
+      - ln -s "{{.ROOT_DIR}}/vendor" "{{.WT}}/vendor"
+      - cd "{{.WT}}" && task lint:android apk:release:build VERSION="{{.VERSION}}" OUT="{{.ROOT_DIR}}/target-android/slot-{{.VERSION}}-konkr.apk"
+      - git worktree remove --force "{{.WT}}"
+      - 'echo "built target-android/slot-{{.VERSION}}-konkr.apk"'
+
+  apk:release:build:
+    vars:
+      CODE:
+        sh: echo "{{.VERSION}}" | awk -F'[v.]' '{ print $2 * 1000000 + $3 * 1000 + $4 }'
+    cmds:
+      - task: apk:package
+        vars:
+          VERSION_CODE: '{{.CODE}}'
+          VERSION_NAME: '{{.VERSION}}'
+          LICENSES: 'yes'
+      - |
+        set -euo pipefail
+        bt={{.ANDROID_BUILD_TOOLS}}
+        signed=target-android/apk/signed.apk
+        "$bt/apksigner" sign --ks "$SLOT_KEYSTORE" --ks-key-alias "$SLOT_KEY_ALIAS" \
+          --ks-pass env:SLOT_KEYSTORE_PASS --key-pass env:SLOT_KEY_PASS \
+          --out "$signed" target-android/apk/aligned.apk
+        "$bt/apksigner" verify --print-certs "$signed" > target-android/apk/certs.txt
+        "$bt/aapt2" dump badging "$signed" > target-android/apk/badging.txt
+        unzip -l "$signed" > target-android/apk/files.txt
+        fail() { echo "$1" >&2; exit 1; }
+        ! grep -q 'CN=Android Debug' target-android/apk/certs.txt || fail "that is the debug key, not a release key"
+        grep -q "versionCode='{{.CODE}}' versionName='{{.VERSION}}'" target-android/apk/badging.txt || fail "the APK has the wrong version"
+        ! grep -q application-debuggable target-android/apk/badging.txt || fail "the APK is debuggable"
+        ! grep -q pokedaisy target-android/apk/files.txt || fail "PokeDaisy never ships"
+        mkdir -p "$(dirname "{{.OUT}}")"
+        mv "$signed" "{{.OUT}}"
+        grep SHA-256 target-android/apk/certs.txt
 
   apk:install:
     desc: Install the debug APK on the Android handheld adb sees and start it
-    deps: [ apk ]
+    deps: [ apk:debug ]
     cmds:
       - adb install -r target-android/slot-debug.apk
       - adb shell am start -n cfw.slot/android.app.NativeActivity
@@ -638,6 +796,19 @@ tasks:
       - file target-device/device-ds/slot | grep -q aarch64
       - 'echo "built target-device/device-ds/slot"'
 
+  build:device:pokedaisy:
+    desc: Build for trying PokeDaisy on the RG DS+, the DS+ build plus the pokedaisy feature. It never ships
+    cmds:
+      - task: device:sh
+        vars:
+          CMD: >-
+            cargo build --profile device --target-dir target-device
+            -p slot --no-default-features --features device,nds,pokedaisy
+      - mkdir -p target-device/device-pokedaisy
+      - mv target-device/device/slot target-device/device-pokedaisy/slot
+      - file target-device/device-pokedaisy/slot | grep -q aarch64
+      - 'echo "built target-device/device-pokedaisy/slot"'
+
   bench:device:
     desc: Build core_bench, slot-retro's headless core benchmark, for the H700. It never ships
     cmds:
@@ -648,6 +819,18 @@ tasks:
             -p slot-retro --example core_bench
       - file target-device/device/examples/core_bench | grep -q aarch64
       - 'echo "built target-device/device/examples/core_bench, adb push it to /tmp/core_bench"'
+
+  libgrout:device:
+    desc: Build the aarch64 linux libgrout RomM library from the grout checkout, GROUT defaults to ../grout
+    vars:
+      GROUT: '{{.GROUT | default "../grout"}}'
+    cmds:
+      - task -d {{.GROUT}} libgrout:linux-arm64
+      - cp {{.GROUT}}/build/libgrout/linux-arm64/libgrout.so vendor/libgrout.so
+      - cp {{.GROUT}}/build/libgrout/linux-arm64/LICENSE-argosy-sigil vendor/libgrout-LICENSE-argosy-sigil
+      - git -C {{.GROUT}} rev-parse HEAD > vendor/libgrout.so.meta
+      - file vendor/libgrout.so | grep -q aarch64
+      - 'echo "built vendor/libgrout.so from grout @ $(cat vendor/libgrout.so.meta)"'
 
   dist:device:
     desc: Build the SD2 tree for an H700 device, OUT defaults to ./dist-device

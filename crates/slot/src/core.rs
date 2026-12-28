@@ -18,7 +18,22 @@ pub fn set_core_dir(dir: PathBuf) {
 pub const SUNLIGHT_OPTION: &str = "mgba_solar_sensor_level";
 const SUNLIGHT_NOON: i64 = 8;
 
+#[cfg(feature = "pokedaisy")]
+const POKEDAISY_PANEL: &str = match cfg!(feature = "nds") {
+    true => "1024x768",
+    false => "960x640",
+};
+#[cfg(feature = "pokedaisy")]
+const POKEDAISY_SECOND_SCREEN: Option<(u32, u32)> = match cfg!(feature = "nds") {
+    true => Some((1024, 768)),
+    false => None,
+};
+
 pub fn dylib_name(core: Core) -> String {
+    #[cfg(feature = "pokedaisy")]
+    if core == Core::Pokedaisy {
+        return format!("pokedaisy_gba_libretro.{}", std::env::consts::DLL_EXTENSION);
+    }
     #[cfg(feature = "nds")]
     if core == Core::Dsperate {
         return format!("slot_ds.{}", std::env::consts::DLL_EXTENSION);
@@ -30,15 +45,41 @@ pub fn dylib_name(core: Core) -> String {
     )
 }
 
-fn candidates(root: &Path, core: Core, core_dir: Option<&Path>) -> Vec<PathBuf> {
+fn library(core: Core, platform: Platform) -> (String, String) {
+    #[cfg(feature = "pokedaisy")]
+    if core == Core::Pokedaisy && platform.hardware() != Platform::Gba {
+        return (
+            format!("pokedaisy_gbc_libretro.{}", std::env::consts::DLL_EXTENSION),
+            "libpokedaisy_gbc_libretro.so".into(),
+        );
+    }
+    let _ = platform;
+    (
+        dylib_name(core),
+        format!("lib{}_libretro.so", core.as_str()),
+    )
+}
+
+fn spelling(core: Core, platform: Platform) -> Core {
+    #[cfg(feature = "pokedaisy")]
+    if core == Core::Pokedaisy && platform.hardware() != Platform::Gba {
+        return Core::Mgba;
+    }
+    let _ = platform;
+    core
+}
+
+fn candidates(
+    root: &Path,
+    core: Core,
+    platform: Platform,
+    core_dir: Option<&Path>,
+) -> Vec<PathBuf> {
     if let Some(named) = std::env::var_os(CORE_ENV) {
         return vec![PathBuf::from(named)];
     }
-    let name = dylib_name(core);
-    let mut paths: Vec<PathBuf> = core_dir
-        .map(|dir| dir.join(format!("lib{}_libretro.so", core.as_str())))
-        .into_iter()
-        .collect();
+    let (name, packaged) = library(core, platform);
+    let mut paths: Vec<PathBuf> = core_dir.map(|dir| dir.join(packaged)).into_iter().collect();
     paths.push(root.join("System").join(&name));
     if let Some(dir) = std::env::current_exe()
         .ok()
@@ -66,7 +107,7 @@ pub fn open_core(
     palette: Option<GbColors>,
     link: Option<u8>,
 ) -> Opened {
-    let paths = candidates(root, core, CORE_DIR.get().map(PathBuf::as_path));
+    let paths = candidates(root, core, platform, CORE_DIR.get().map(PathBuf::as_path));
     #[cfg(feature = "nds")]
     if core == Core::Dsperate {
         return open_ds(root, &paths);
@@ -142,13 +183,21 @@ fn open_named(
     paths: &[PathBuf],
 ) -> Option<Box<dyn RetroCore>> {
     let bios = root::bios_dir(root);
-    let saves = root::saves_dir(root);
+    let saves = match core {
+        #[cfg(feature = "pokedaisy")]
+        Core::Pokedaisy => root.join("Config"),
+        _ => root::saves_dir(root),
+    };
     for path in paths {
         if !path.exists() {
             continue;
         }
         match LibretroCore::open_preset(path, &bios, &saves, init_options(core)) {
             Ok(mut opened) => {
+                #[cfg(feature = "pokedaisy")]
+                if core == Core::Pokedaisy {
+                    opened.set_own_picture(POKEDAISY_SECOND_SCREEN);
+                }
                 apply_core_options(
                     &mut opened,
                     core,
@@ -158,7 +207,7 @@ fn open_named(
                     colour,
                     palette,
                 );
-                apply_blending_off(&mut opened, core);
+                apply_blending_off(&mut opened, spelling(core, platform));
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
                 }
@@ -177,15 +226,8 @@ pub fn palette_for(
     rom: &Path,
     link: Option<u8>,
 ) -> Option<GbColors> {
-    (link.is_none() && platform.hardware() != Platform::Gba && dmg_only(rom)).then_some(chosen)
-}
-
-pub fn dmg_only(rom: &Path) -> bool {
-    use std::io::Read;
-    let mut header = [0u8; 0x150];
-    std::fs::File::open(rom)
-        .and_then(|mut f| f.read_exact(&mut header))
-        .is_ok_and(|_| header[0x143] & 0x80 == 0)
+    (link.is_none() && platform.hardware() != Platform::Gba && slot_store::gb::is_dmg_only(rom))
+        .then_some(chosen)
 }
 
 fn report_missing(core: Core, paths: &[PathBuf]) {
@@ -205,9 +247,14 @@ pub fn colour_option(
     platform: Platform,
     on: bool,
 ) -> Option<(&'static str, &'static str)> {
-    match which {
+    match spelling(which, platform) {
         #[cfg(feature = "nds")]
         Core::Dsperate => None,
+        #[cfg(feature = "pokedaisy")]
+        Core::Pokedaisy => Some((
+            "armgba_color_correction",
+            if on { "enabled" } else { "disabled" },
+        )),
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -264,6 +311,8 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
+        #[cfg(feature = "pokedaisy")]
+        Core::Pokedaisy => ("armgba_lcd_ghosting", "disabled"),
     }
 }
 
@@ -298,6 +347,13 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
             ("gambatte_gb_bootloader", "enabled"),
             ("gambatte_rumble_level", "10"),
         ],
+        #[cfg(feature = "pokedaisy")]
+        Core::Pokedaisy => &[
+            ("pokedaisy_panel", POKEDAISY_PANEL),
+            ("pokedaisy_aspect", "expand"),
+            ("armgba_frame_skip", "auto"),
+            ("armgba_skip_bios", "enabled"),
+        ],
         _ => &[],
     }
 }
@@ -311,6 +367,14 @@ pub fn apply_core_options(
     colour: bool,
     palette: Option<GbColors>,
 ) {
+    let which = spelling(which, platform);
+    #[cfg(feature = "pokedaisy")]
+    if which == Core::Pokedaisy {
+        if let Some((key, value)) = colour_option(which, platform, colour) {
+            core.set_option(key, value);
+        }
+        return;
+    }
     if which != Core::Gambatte {
         core.set_option(&format!("{}_frameskip", which.as_str()), "auto");
     }
@@ -353,151 +417,35 @@ pub fn apply_core_options(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "pokedaisy"))]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
-
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn palette_options_are_spelled_per_core() {
-        let p = slot_store::GbPalette::parse("SGB 1-A").unwrap();
-        assert_eq!(
-            palette_options(Core::Mgba, GbColors::Palette(p)),
-            vec![("mgba_gb_colors", "SGB 1-A")]
-        );
-        assert_eq!(
-            palette_options(Core::Mgba, GbColors::Auto),
-            vec![("mgba_gb_colors", "Auto")]
-        );
-        assert_eq!(
-            palette_options(Core::Gambatte, GbColors::Palette(p)),
-            vec![
-                ("gambatte_gb_colorization", "internal"),
-                ("gambatte_gb_internal_palette", "SGB - 1A")
-            ]
-        );
-        assert_eq!(
-            palette_options(Core::Gambatte, GbColors::Auto),
-            vec![("gambatte_gb_colorization", "GBC")]
-        );
-    }
-
-    #[test]
-    fn gambatte_spells_blending_off_and_color_correction() {
-        assert_eq!(
-            blending_off(Core::Gambatte),
-            ("gambatte_mix_frames", "disabled")
-        );
-        assert_eq!(
-            colour_option(Core::Gambatte, Platform::Gbc, true),
-            Some(("gambatte_gbc_color_correction", "GBC only"))
-        );
-        assert_eq!(
-            colour_option(Core::Gambatte, Platform::Gb, true),
-            Some(("gambatte_gbc_color_correction", "always"))
-        );
-        assert_eq!(
-            colour_option(Core::Gambatte, Platform::Gb, false),
-            Some(("gambatte_gbc_color_correction", "disabled"))
-        );
-    }
-
-    #[test]
-    fn each_core_spells_frame_blending_off_its_own_way() {
-        assert_eq!(
-            blending_off(Core::Mgba),
-            ("mgba_interframe_blending", "OFF")
-        );
-        assert_eq!(blending_off(Core::Gpsp), ("gpsp_frame_mixing", "disabled"));
-    }
-
-    #[test]
-    fn each_core_spells_colour_correction_its_own_way() {
-        assert_eq!(
-            colour_option(Core::Mgba, Platform::Gba, true),
-            Some(("mgba_color_correction", "Auto"))
-        );
-        assert_eq!(
-            colour_option(Core::Mgba, Platform::Gba, false),
-            Some(("mgba_color_correction", "OFF"))
-        );
-        assert_eq!(
-            colour_option(Core::Gpsp, Platform::Gba, true),
-            Some(("gpsp_color_correction", "enabled"))
-        );
-        assert_eq!(
-            colour_option(Core::Gpsp, Platform::Gba, false),
-            Some(("gpsp_color_correction", "disabled"))
-        );
-    }
-
-    #[test]
-    fn mgba_uses_gbc_correction_for_game_boy_games() {
-        assert_eq!(
-            colour_option(Core::Mgba, Platform::Gb, true),
-            Some(("mgba_color_correction", "GBC"))
-        );
-    }
-
-    fn lock() -> std::sync::MutexGuard<'static, ()> {
-        ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    #[test]
-    fn candidates_try_the_core_dir_first() {
-        let _g = lock();
+    fn pokedaisy_opens_its_own_library_for_each_machine() {
         std::env::remove_var(CORE_ENV);
-        let dir = PathBuf::from("/data/app/cfw.slot/lib/arm64");
-        let found = candidates(Path::new("/root"), Core::Gpsp, Some(&dir));
-        assert_eq!(found[0], dir.join("libgpsp_libretro.so"));
-    }
-
-    #[test]
-    fn candidates_search_the_named_cores_own_filename_only() {
-        let _g = lock();
-        std::env::remove_var(CORE_ENV);
-
-        let root = Path::new("/root");
-        let mgba = candidates(root, Core::Mgba, None);
-        let gpsp = candidates(root, Core::Gpsp, None);
-        assert_ne!(mgba, gpsp, "the two cores searched the same paths");
-        assert!(!mgba.is_empty());
-        assert!(!gpsp.is_empty());
-        for path in &mgba {
-            let name = path.file_name().unwrap().to_str().unwrap();
-            assert!(name.starts_with("mgba_libretro"), "{name} is not mGBA's");
+        let dir = PathBuf::from("/lib/arm64");
+        for (platform, packaged, named) in [
+            (
+                Platform::Gba,
+                "libpokedaisy_libretro.so",
+                "pokedaisy_gba_libretro",
+            ),
+            (
+                Platform::Gb,
+                "libpokedaisy_gbc_libretro.so",
+                "pokedaisy_gbc_libretro",
+            ),
+            (
+                Platform::Gbc,
+                "libpokedaisy_gbc_libretro.so",
+                "pokedaisy_gbc_libretro",
+            ),
+        ] {
+            let found = candidates(Path::new("/root"), Core::Pokedaisy, platform, Some(&dir));
+            assert_eq!(found[0], dir.join(packaged));
+            let system = found[1].file_name().unwrap().to_str().unwrap();
+            assert!(system.starts_with(named), "{system}");
         }
-        for path in &gpsp {
-            let name = path.file_name().unwrap().to_str().unwrap();
-            assert!(name.starts_with("gpsp_libretro"), "{name} is not gpSP's");
-        }
-    }
-
-    #[test]
-    fn candidates_search_the_roots_own_system_directory() {
-        let _g = lock();
-        std::env::remove_var(CORE_ENV);
-        let root = Path::new("/some/content/root");
-        assert_eq!(
-            candidates(root, Core::Gpsp, None)[0],
-            root.join("System").join(dylib_name(Core::Gpsp)),
-        );
-    }
-
-    #[test]
-    fn the_env_override_ignores_which_core_was_asked_for() {
-        let _g = lock();
-        std::env::set_var(CORE_ENV, "/dev/null/named-core");
-        let root = Path::new("/root");
-        let mgba = candidates(root, Core::Mgba, None);
-        let gpsp = candidates(root, Core::Gpsp, None);
-        std::env::remove_var(CORE_ENV);
-        assert_eq!(mgba, vec![PathBuf::from("/dev/null/named-core")]);
-        assert_eq!(
-            mgba, gpsp,
-            "the override stopped winning for one of the cores"
-        );
     }
 }

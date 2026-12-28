@@ -1,13 +1,13 @@
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use super::evdev::{decode, device_name, Ev, EVENT_BYTES};
+use slot_retro::TouchPoint;
 
-const EV_SYN: u16 = 0;
-const EV_ABS: u16 = 3;
+use super::evdev::{decode, device_name, event_nodes, Ev, EVENT_BYTES, EV_ABS, EV_SYN};
+
 const SYN_REPORT: u16 = 0;
 const ABS_MT_SLOT: u16 = 0x2f;
 const ABS_MT_POSITION_X: u16 = 0x35;
@@ -15,9 +15,18 @@ const ABS_MT_POSITION_Y: u16 = 0x36;
 const ABS_MT_TRACKING_ID: u16 = 0x39;
 
 pub const TOUCH_NAME: &str = "Goodix Capacitive TouchScreen";
-const DS_W: i32 = 256;
-const DS_H: i32 = 192;
-const NONE: u32 = u32::MAX;
+const NONE: u64 = u64::MAX;
+
+pub fn pack(at: Option<TouchPoint>) -> u64 {
+    at.map_or(NONE, |p| u64::from(p.x) << 16 | u64::from(p.y))
+}
+
+pub fn unpack(packed: u64) -> Option<TouchPoint> {
+    (packed != NONE).then_some(TouchPoint {
+        x: (packed >> 16) as u16,
+        y: packed as u16,
+    })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TouchMap {
@@ -29,20 +38,17 @@ pub struct TouchMap {
 }
 
 impl TouchMap {
-    pub fn to_ds(&self, raw_x: i32, raw_y: i32) -> (u8, u8) {
+    pub fn point(&self, raw_x: i32, raw_y: i32) -> TouchPoint {
         let (x, y, mx, my) = match self.swap_xy {
             true => (raw_y, raw_x, self.max_y, self.max_x),
             false => (raw_x, raw_y, self.max_x, self.max_y),
         };
-        let scale = |v: i32, max: i32, out: i32, invert: bool| {
+        let part = |v: i32, max: i32, invert: bool| {
             let v = v.clamp(0, max.max(1));
             let v = if invert { max - v } else { v };
-            (v as i64 * out as i64 / (max as i64 + 1)).min(out as i64 - 1) as u8
+            (f64::from(v) + 0.5) / (f64::from(max) + 1.0)
         };
-        (
-            scale(x, mx, DS_W, self.invert_x),
-            scale(y, my, DS_H, self.invert_y),
-        )
+        TouchPoint::at(part(x, mx, self.invert_x), part(y, my, self.invert_y))
     }
 }
 
@@ -68,28 +74,17 @@ impl TouchTracker {
 }
 
 pub struct Touch {
-    packed: Arc<AtomicU32>,
+    packed: Arc<AtomicU64>,
 }
 
 impl Touch {
-    pub fn get(&self) -> Option<(u8, u8)> {
-        let p = self.packed.load(Ordering::Relaxed);
-        (p != NONE).then_some(((p >> 8) as u8, p as u8))
+    pub fn get(&self) -> Option<TouchPoint> {
+        unpack(self.packed.load(Ordering::Relaxed))
     }
 }
 
 fn find(dev: &Path, sys: &Path) -> Option<PathBuf> {
-    let mut nodes: Vec<PathBuf> = std::fs::read_dir(dev)
-        .ok()?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("event"))
-        })
-        .collect();
-    nodes.sort();
-    nodes
+    event_nodes(dev)?
         .into_iter()
         .find(|n| device_name(sys, n) == TOUCH_NAME)
 }
@@ -130,7 +125,7 @@ pub fn open(dev: &Path, sys: &Path) -> Option<Touch> {
         map.max_x,
         map.max_y
     );
-    let packed = Arc::new(AtomicU32::new(NONE));
+    let packed = Arc::new(AtomicU64::new(pack(None)));
     let out = packed.clone();
     let spawned = std::thread::Builder::new()
         .name("slot-touch".into())
@@ -149,10 +144,7 @@ pub fn open(dev: &Path, sys: &Path) -> Option<Touch> {
                 };
                 for ev in buf[..read].chunks_exact(EVENT_BYTES).filter_map(decode) {
                     if let Some(state) = tracker.feed(ev) {
-                        let p = state.map_or(NONE, |(x, y)| {
-                            let (dx, dy) = map.to_ds(x, y);
-                            (dx as u32) << 8 | dy as u32
-                        });
+                        let p = pack(state.map(|(x, y)| map.point(x, y)));
                         out.store(p, Ordering::Relaxed);
                     }
                 }

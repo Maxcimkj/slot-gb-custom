@@ -2,6 +2,133 @@
 
 One record per upstream sync, newest first. Written by `.github/workflows/sync-upstream.yml`; see `FORK-NOTES.md` for how the fork is kept.
 
+## 2026-12-28 14:42 UTC · upstream `8cf1fe5` → `b3dbd3b`
+
+Pull request: https://github.com/Maxcimkj/slot-gb-custom/pull/22
+Run: https://github.com/Maxcimkj/slot-gb-custom/actions/runs/52314922792
+
+### Upstream changes (65 commits)
+
+- `b3dbd3b` Build a signed release APK from a checked tag (Brandon T. Kowalski)
+- `f6b0d05` Keep a crash report on Android (Brandon T. Kowalski)
+- `d18b69e` Rumble on the KONKR (Brandon T. Kowalski)
+- `dbab286` Move PokeDaisy to the Sakura build with fresh battle data and the new list highlight (Brandon T. Kowalski)
+- `d8fb17d` Move PokeDaisy to the Sakura build with plainer text and box sorting (Brandon T. Kowalski)
+- `02ea0b6` Move PokeDaisy to the Sakura build with the PC tab in Game Boy games (Brandon T. Kowalski)
+- `bb65344` Run on 640x480 and 720x720 screens with fewer features (Brandon T. Kowalski)
+- `92b3ae0` Prune the last of the visual tests (Brandon T. Kowalski)
+- `f7ab8da` Prune the test suite to the tests that protect players (Brandon T. Kowalski)
+- `41f065b` Move PokeDaisy to the Sakura build that uses items in Game Boy games (Brandon T. Kowalski)
+- `26d6006` Offer PokeDaisy for the Game Boy Pokemon games (Brandon T. Kowalski)
+- `7458652` Move PokeDaisy to the Sakura build that uses every item from the bag (Brandon T. Kowalski)
+- `30c7b7b` Move PokeDaisy to the Sakura build that uses items from the bag (Brandon T. Kowalski)
+- `836ab62` Reword the MENU changelog line and drop its controls note (Brandon T. Kowalski)
+- `8e6b519` Stop the README banner from being a link (Brandon T. Kowalski)
+- `77cc43a` Move PokeDaisy to the Sakura build with double battles (Brandon T. Kowalski)
+- `e397301` Move PokeDaisy to the Sakura build with new battle, map and PC screens (Brandon T. Kowalski)
+- `f602216` Flash a border on the screen that takes the buttons in PokeDaisy (Brandon T. Kowalski)
+- `0e9c6e0` Let the RG DS+ logo button be bound to a shortcut (Brandon T. Kowalski)
+- `89daf17` Show the volume and other HUDs over a game on the RG DS+ (Brandon T. Kowalski)
+- `1f94222` Let MENU be put on another button or chord (Brandon T. Kowalski)
+- `c7445b6` Move PokeDaisy to the Sakura build with party reordering (Brandon T. Kowalski)
+- `97ede1a` Send finger positions at full precision (Brandon T. Kowalski)
+- `c6744d5` Hold a game's start while its RomM save syncs (Brandon T. Kowalski)
+- `bf8dca2` Add PokeDaisy as an optional GBA core behind a build flag (Brandon T. Kowalski)
+- `ce366e3` Run RomM through libgrout with save sync, issues and a printed report (Brandon T. Kowalski)
+- `05326cd` Name save states by slot and back up States at boot (Brandon T. Kowalski)
+- `1b13691` Paint the RomM gift as a kraft Nostalgia Box with a contents line (Brandon T. Kowalski)
+- `2ebc8cb` Darken the game behind the status bar on a menu tap (Brandon T. Kowalski)
+- `3fdbcce` Show Wi-Fi beside the battery in the top status bar (Brandon T. Kowalski)
+- `9c12399` Show the slot boot logo as the Android splash screen (Brandon T. Kowalski)
+- `4b8fc31` Set Android's own brightness from slot (Brandon T. Kowalski)
+- `dffd0bb` Leave the boot logo page out of Gamebit on Android (Brandon T. Kowalski)
+- `3e1efec` Add the KONKR's two function buttons as F1 and F2 (Brandon T. Kowalski)
+- `eb5b4f7` Pick which apps show on the Android Apps screen (Brandon T. Kowalski)
+- `375a766` Keep your place and Gamebit running when Android locks (Brandon T. Kowalski)
+- `cf33f97` Show the selected game on the DS+ top screen like slot-pico (Brandon T. Kowalski)
+- `3c802a0` Pin DSperate to 6e87946 (Brandon T. Kowalski)
+- `b81f8f5` Shorten the home page tagline (Brandon T. Kowalski)
+- `6d570cc` Add the 1.16.1 changelog and hold back the 1.17.0 notes (Brandon T. Kowalski)
+- `b946e7d` Retry the Pages deploy when the upload is not listed yet (Brandon T. Kowalski)
+- `7d6ac71` Point the Wi-Fi update failure toast at General (Brandon T. Kowalski)
+- `938775e` Ignore POWER taps while linked instead of ending the link (Brandon T. Kowalski)
+- `d0111c8` Bring the site guide in line with the app and trim the questions (Brandon T. Kowalski)
+- `ae8879a` List only 3:2 devices in the README (Brandon T. Kowalski)
+- `b8aeb11` Use the LCD shader for GBA (Brandon T. Kowalski)
+- `b25a17c` Play the cart sounds in the docs eject easter egg (Brandon T. Kowalski)
+- `69b7fba` Close the thumb scoop on the DS slot (Brandon T. Kowalski)
+- `79e6844` Add Android support for the KONKR Pocket Advance (Brandon T. Kowalski)
+- `31b9d45` Give the DS card its real outline and a label well (Brandon T. Kowalski)
+- `c96780f` Rename the Gamebit Bezels tab to Overlays and drop the unused 640x480 bezel (Brandon T. Kowalski)
+- `fef94e4` Prune stale and repeated text from the site guide (Brandon T. Kowalski)
+- `7895184` Capitalize Guide and Discord on the README badges (Brandon T. Kowalski)
+- `091d345` Fold duplicated code into one copy each, fix prompt text size and atomic flip times (Brandon T. Kowalski)
+- `8e09441` Fix the link log test, the clip recorder and the romm row test (Brandon T. Kowalski)
+- `6c979bf` Let Lid, Power and volume through while Menu is held (Brandon T. Kowalski)
+- `21ac39e` Keep the Gamebit game page on a game after renaming it (Brandon T. Kowalski)
+- `3543a6c` Let volume, brightness and blue light work on prompts, keyboard and clock; fix DS color correction and the fetch peel well (Brandon T. Kowalski)
+- `ecde329` Keep the unsupported screen a plain message (Brandon T. Kowalski)
+- `7578ae7` Let blue light change on the Gamebit screen (Brandon T. Kowalski)
+- `e1c8cf7` Pack dev debug info so target/debug/deps stops filling with objects (Brandon T. Kowalski)
+- `865fb21` Bring the guide and changelog in line with the current menus (Brandon T. Kowalski)
+- `a075731` Remove menu values, scales and constants nothing reads since the roots cleanup (Brandon T. Kowalski)
+- `4ad3ff4` Power off from the unsupported screen and turn its message on portrait panels (Brandon T. Kowalski)
+- `32dd3fb` Drop Android, Bluetooth link invites and nicknames (Brandon T. Kowalski)
+
+### Fork changes kept on top (7 commits)
+
+- `eee3a5a` Replace the fork's Fit mode with a Shimmerless Grid shader
+- `df4316a` Run the upstream sync once a week instead of daily
+- `b9adfc6` Fit: upstream's Grid, softening only in Fit, Fit decided from a seated cart
+- `35cbb3f` Fit: Actual-style bezels, even grid, and all fork code in fit*.rs
+- `8575439` Make README.md the fork's own and keep it on every upstream sync
+- `c59df76` Take release notes for -gp-custom tags from the upstream version's section
+- `0b46d92` Add new fit mode for gb, gbc and bezels
+
+### Conflicts
+
+- `README.md`: The fork keeps its own README; upstream's changes to it were not taken.
+- `crates/slot-gfx/tests/pipeline.rs`: Upstream deleted this file, so the fork's edits to it were dropped (upstream wins).
+- `crates/slot-gfx/tests/quad.rs`: Upstream deleted this file, so the fork's edits to it were dropped (upstream wins).
+- `crates/slot-ui/tests/quick_menu.rs`: Upstream deleted this file, so the fork's edits to it were dropped (upstream wins).
+- `crates/slot/tests/render_fetch_art.rs`: Upstream deleted this file, so the fork's edits to it were dropped (upstream wins).
+- `crates/slot/tests/render_studio.rs`: Upstream deleted this file, so the fork's edits to it were dropped (upstream wins).
+- Resolved by OpenCode with deepseek/deepseek-v4.1-flash: `crates/slot-ui/src/quick_menu.rs`, `crates/slot-ui/tests/toast.rs`
+
+#### Agent notes
+
+##### Sync notes
+
+##### Files changed
+
+##### crates/slot-ui/src/quick_menu.rs
+Upstream removed the `Speed1_5`..`Speed6` and `SpFrame`..`Ghosting` values from `QuickValue`, shrinking `QuickValue::ALL` from 46 to 34 entries. The fork adds one value, `ShimmerlessGrid`, directly after `Shimmerless` in the enum, in `ALL` and in `text()`. The only conflict was the array length plus the leading speed entries, so I kept upstream's removal and the fork's value: `ALL` is now `[QuickValue; 35]`, starting at `QuickValue::On`, with `QuickValue::ShimmerlessGrid` still in its place after `Shimmerless`. Upstream also deleted the sibling test `crates/slot-ui/tests/quick_menu.rs`, which held the fork's `"Shimmerless Grid"` list hook; upstream's deletion wins, so that hook is intentionally gone.
+
+##### crates/slot-ui/tests/toast.rs
+Upstream rewrote this test file, deleting almost all of its tests, including `the_banner_says_what_happened_and_never_what_is_on_screen`. That test was the only place the fork's `Toast::ShaderShimmerlessGrid` hook lived (it added the entry to the spelled-out list and bumped the fixed-banner count/index by one). With the test gone the fork's change no longer applies, so I kept upstream's version of the file exactly as upstream wrote it. The `Toast::ShaderShimmerlessGrid` variant itself is untouched in `crates/slot-ui/src/toast.rs` (enum, `FIXED`, and text), and upstream's `setting()` no longer has a wide-toast list for the fork to extend.
+
+##### Checks
+
+- `python3 .github/sync/sync_upstream.py fork-fmt` — formatted the fork's three `fit*.rs` files.
+- `python3 .github/sync/sync_upstream.py fork-clippy` — no compile errors, no lints in the fork's files.
+- `python3 .github/sync/sync_upstream.py fork-clippy device` — same for the device build.
+- `cargo build --profile device --target-dir target-device -p slot --no-default-features --features device` — passed.
+- `python3 .github/sync/sync_upstream.py fork-tests` — all six Shimmerless Grid tests passed; the renderer test was skipped as macOS-only.
+- `cargo test -p slot-ui --lib --tests`, `-p slot-store`, `-p slot-gfx`, `-p slot` — all passed. No failures needed cores, BIOS or a display on this machine.
+
+Upstream added a shader of its own (`LcdGrid`, mode 6) below the fork's branch, so the fork's Shimmerless Grid moved to index 7 (`abs(u_mode - 7.0) < 0.5`, still first after `if (!inside)`) and stays last in `ScreenEffect` and `QuickValue`; the auto-merge already produced this and the shader test confirms it.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `sync_upstream.py fork-fmt --check`: rustfmt on the fork's own files | ✅ success |
+| `sync_upstream.py fork-clippy`: builds everything, lints the fork's own files | ✅ success |
+| `sync_upstream.py fork-clippy device`: the same for the device build | ✅ success |
+| `cargo build --profile device -p slot --no-default-features --features device` | ✅ success |
+| `sync_upstream.py fork-tests`: the fork's Shimmerless Grid tests (FORK-NOTES.md section 4) | ✅ success |
+| `cargo test --workspace --no-fail-fast --lib --bins --tests` (advisory: some tests need cores the runner lacks) | ⚠️ failure |
+
 ## 2026-12-07 17:38 UTC · upstream `8fbc608` → `8cf1fe5`
 
 Pull request: https://github.com/Maxcimkj/slot-gb-custom/pull/21

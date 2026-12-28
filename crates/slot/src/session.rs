@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slot_input::{Action, Btn, Chord, Contexts, Entry, Gestures, Millis, Mod, RawEvent};
+use slot_input::{Action, Btn, Chord, Context, Contexts, Entry, Gestures, Millis, Mod, RawEvent};
 use slot_retro::Rumble;
 use slot_store::Platform;
 use slot_ui::FfState;
@@ -232,7 +232,14 @@ impl Session {
         let mut actions = Vec::new();
         let latched = self.gestures.ff_latched();
         self.gestures.set_context(self.app.input_context());
+        actions.extend(self.gestures.set_core_menu(self.core_menu_open()));
         let mut entries = self.app.binding_table().entries();
+        if !self.app.pokedaisy_seated() {
+            entries.retain(|e| !e.action.drives_core_menu());
+        }
+        if self.app.wants_plain_buttons() {
+            entries.retain(|e| e.action != Action::MenuButton || e.chord.modifier.is_some());
+        }
         if self.app.restart_chord() {
             entries.insert(
                 0,
@@ -293,12 +300,20 @@ impl Session {
         self.sync_pad();
     }
 
+    fn core_menu_open(&self) -> bool {
+        self.app.input_context() == Context::Game
+            && self.emu.as_ref().is_some_and(EmuHandle::core_menu_open)
+    }
+
     fn sync_pad(&mut self) {
         for btn in self.app.taken_buttons() {
             self.pad.apply(Action::GbaUp(btn));
         }
         if let Some(emu) = &self.emu {
-            let mask = self.pad.mask(&self.app.controls());
+            let mask = match self.core_menu_open() {
+                true => self.pad.core_menu_mask(&self.app.controls()),
+                false => self.pad.mask(&self.app.controls()),
+            };
             if trace() && mask.0 != self.sent {
                 eprintln!("slot: pad {:#06x}", mask.0);
             }
@@ -329,6 +344,15 @@ impl Session {
             Action::FfStop => self.fast = false,
             _ => {}
         }
+        let press = match action {
+            Action::CoreMenu => slot_retro::MENU_PRESS,
+            Action::CoreQuickMenu => slot_retro::QUICK_MENU_PRESS,
+            Action::CoreHud => slot_retro::HUD_PRESS,
+            _ => 0,
+        };
+        if let Some(emu) = self.emu.as_ref().filter(|_| press != 0 && !self.rewinding) {
+            emu.press_core_menu(press);
+        }
         let menu = self.overlaid();
         self.bridge_link(|app| app.apply(action));
         if matches!(
@@ -356,6 +380,7 @@ impl Session {
         self.sink.hold_open(self.app.headphones());
         if let Some(emu) = &self.emu {
             emu.set_volume(self.app.applied_volume());
+            self.app.set_companion_focused(emu.companion_focused());
         }
         if let Some((client_id, transport)) = self.app.take_link_transport() {
             match &self.emu {
@@ -516,7 +541,6 @@ impl Session {
             || self.app.in_game_menu().is_some()
             || self.app.repair_prompt()
             || self.app.shutting_down()
-            || self.app.invite_card().is_some()
     }
 
     fn dozing(&self) -> bool {
@@ -568,6 +592,9 @@ impl Session {
             _ => return,
         };
         if self.emu.is_none() && self.opening.is_none() {
+            if self.app.sync_holds() {
+                return;
+            }
             let (_, serial) = self.app.link_mode(&stem);
             self.spawn_core(&stem, serial);
         }
@@ -602,13 +629,7 @@ impl Session {
         else {
             return;
         };
-        let own = slot_store::core_for_platform(&self.root, stem, platform, self.app.gb_core());
-        let core = self
-            .app
-            .link_core()
-            .filter(|c| c.runs(platform))
-            .unwrap_or(own);
-        let switched = core != own;
+        let core = slot_store::core_for_platform(&self.root, stem, platform, self.app.gb_core());
         launch(&format!("opening {stem} on {}", core.as_str()));
         self.app.set_core(core);
         self.app.set_platform(platform);
@@ -617,7 +638,7 @@ impl Session {
         self.app.set_link_loaded(serial);
         let root = self.root.clone();
         let stem = stem.to_owned();
-        let clean = self.app.starting_clean() || switched;
+        let clean = self.app.starting_clean();
         let player = self.app.link_player();
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
@@ -643,7 +664,6 @@ impl Session {
                     palette_live: palette.is_some(),
                     sav,
                     resume,
-                    switched,
                 }
             })
             .ok();
@@ -681,10 +701,10 @@ impl Session {
         if sav_unread {
             emu.refuse_save_ram();
         }
-        if resume_unread || loaded.switched {
+        if resume_unread {
             emu.refuse_resume();
         }
-        self.app.set_resume_unread(resume_unread || loaded.switched);
+        self.app.set_resume_unread(resume_unread);
         emu.set_volume(self.app.applied_volume());
         emu.set_driven(self.driven);
         emu.set_fixed_present(self.fixed_present);
@@ -736,7 +756,6 @@ struct Loaded {
     palette_live: bool,
     sav: std::io::Result<Option<Vec<u8>>>,
     resume: std::io::Result<Option<Vec<u8>>>,
-    switched: bool,
 }
 
 struct Opening {

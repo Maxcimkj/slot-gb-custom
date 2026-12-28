@@ -34,6 +34,7 @@ pub struct Line {
     pub value: Option<String>,
     pub lock: bool,
     pub bars: Option<u8>,
+    pub check: Option<bool>,
 }
 
 impl Line {
@@ -43,24 +44,18 @@ impl Line {
             value,
             lock: false,
             bars: None,
+            check: None,
         }
     }
 }
 
 pub fn nearby(snap: &Snapshot) -> Vec<Scanned> {
-    let mut out: Vec<Scanned> = Vec::new();
-    for n in snap.scan.iter().flatten().filter(|n| !n.ssid.is_empty()) {
-        if snap.saved.iter().any(|s| s.ssid == n.ssid) {
-            continue;
-        }
-        match out.iter_mut().find(|o| o.ssid == n.ssid) {
-            Some(o) if o.signal < n.signal => *o = n.clone(),
-            Some(_) => {}
-            None => out.push(n.clone()),
-        }
-    }
-    out.sort_by(|a, b| b.signal.cmp(&a.signal).then_with(|| a.ssid.cmp(&b.ssid)));
-    out
+    snap.scan
+        .iter()
+        .flatten()
+        .filter(|n| !snap.saved.iter().any(|s| s.ssid == n.ssid))
+        .cloned()
+        .collect()
 }
 
 pub fn list_rows(snap: &Snapshot, off: bool) -> Vec<NetRow> {
@@ -164,6 +159,7 @@ pub fn list_line(row: &NetRow, snap: &Snapshot) -> Line {
             value: None,
             lock: n.secured,
             bars: Some(signal_bars(n.signal)),
+            check: None,
         },
         NetRow::Other => Line::plain(OTHER_NETWORK, None),
         NetRow::Scan => Line::plain(SCAN_NETWORKS, None),

@@ -8,29 +8,15 @@ hide:
 
 ### Which devices does slot run on?
 
-<div class="devices" markdown>
+slot supports the Anbernic RG SP, RG 34XXSP and RG 34XX.
 
-| Device                | Since Version |
-|-----------------------|---------------|
-| Anbernic RG SP        | Always        |
-| Anbernic RG 34XX      | 1.4.0         |
-| Anbernic RG 34XXSP    | 1.4.0         |
+### What about my non-3:2 devices?
 
-</div>
+Use v1.16.1, find an existing fork or make a new fork to join the 100+ others.
 
-### Devices I never wanted to support that slot works on.
+slot is a dumb throwaway project that was meant to be a burnout recovery side quest.
 
-<div class="devices" markdown>
-
-| Device                | Since Version |
-|-----------------------|---------------|
-| Anbernic RG 35XXSP    | 1.5.0         |
-| Anbernic RG 35XX Plus | 1.5.0         |
-| Anbernic RG 35XX-H    | 1.7.0         |
-| Anbernic RG 35XX Pro  | 1.15.0        |
-| Anbernic RG 28XX      | 1.6.0         |
-
-</div>
+The added complexity and complaints from non-3:2 users were contributing to more burnout so I am no longer supporting them.
 
 ### Will slot run anything other than GBA?
 
@@ -50,9 +36,6 @@ No. These are two features I do not want to support.
 
 If they matter to you, a few of the forks have added them.
 
-### I need more shaders!  Will you add more?
-No you don't. Also, no.
-
 ### The carousel sucks with a large collection. Will a list view be added?
 
 No, and that is the whole point of the carousel! Curate your games or use a different frontend.
@@ -61,8 +44,18 @@ No, and that is the whole point of the carousel! Curate your games or use a diff
 
 No. Use the headphone jack.
 
-### Do you accept contributions?
+### Will more shaders be added?
+
 No.
+
+### What about real deep sleep?
+
+In my testing I've found the H700's deep sleep to be both unreliable and an energy hog.
+
+Given that BaseOS boots in under 5 seconds I feel like this isn't a big loss.
+
+### Do you accept contributions?
+No. Fork it, spend 30 minutes adding unnecessary features, and make 12 Reddit posts about it.
 
 ### Do you accept suggestions?
 Not anymore.

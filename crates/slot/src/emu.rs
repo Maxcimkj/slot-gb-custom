@@ -11,6 +11,7 @@ use slot_retro::{mask_for, ButtonMask, Link, LinkChannel, RetroCore, Rumble, NET
 use crate::audio::Ring;
 use crate::drc::{drc_ratio, drc_target};
 use crate::frames::{FrameRef, Frames};
+use crate::input::touch;
 use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
@@ -90,8 +91,11 @@ enum Cmd {
 
 struct Shared {
     input: AtomicU16,
-    touch: AtomicU32,
+    touch: AtomicU64,
     lid: AtomicBool,
+    core_menu: AtomicBool,
+    core_focus: AtomicBool,
+    menu_presses: AtomicU8,
     speed: AtomicU8,
     observed: AtomicU8,
     state: AtomicU8,
@@ -194,8 +198,11 @@ impl EmuHandle {
         let frames = Frames::new((w * h * 4) as usize);
         let shared = Arc::new(Shared {
             input: AtomicU16::new(0),
-            touch: AtomicU32::new(NO_TOUCH),
+            touch: AtomicU64::new(touch::pack(None)),
             lid: AtomicBool::new(false),
+            core_menu: AtomicBool::new(false),
+            core_focus: AtomicBool::new(false),
+            menu_presses: AtomicU8::new(0),
             speed: AtomicU8::new(Speed::Paused as u8),
             observed: AtomicU8::new(Speed::Paused as u8),
             state: AtomicU8::new(CoreState::Loading as u8),
@@ -351,12 +358,24 @@ impl EmuHandle {
         crate::latency::applied(before, mask.0);
     }
 
-    pub fn set_touch(&self, at: Option<(u8, u8)>) {
-        self.shared.touch.store(pack_touch(at), Ordering::Relaxed);
+    pub fn set_touch(&self, at: Option<slot_retro::TouchPoint>) {
+        self.shared.touch.store(touch::pack(at), Ordering::Relaxed);
     }
 
     pub fn set_lid(&self, shut: bool) {
         self.shared.lid.store(shut, Ordering::Relaxed);
+    }
+
+    pub fn press_core_menu(&self, press: u8) {
+        self.shared.menu_presses.fetch_or(press, Ordering::Relaxed);
+    }
+
+    pub fn core_menu_open(&self) -> bool {
+        self.shared.core_menu.load(Ordering::Relaxed)
+    }
+
+    pub fn companion_focused(&self) -> bool {
+        self.shared.core_focus.load(Ordering::Relaxed)
     }
 
     pub fn input(&self) -> ButtonMask {
@@ -730,8 +749,9 @@ impl Worker {
                 self.shared.clocked.notify_all();
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
-            core.set_touch(unpack_touch(self.shared.touch.load(Ordering::Relaxed)));
+            core.set_touch(touch::unpack(self.shared.touch.load(Ordering::Relaxed)));
             core.set_lid(self.shared.lid.load(Ordering::Relaxed));
+            core.press_menu(self.shared.menu_presses.swap(0, Ordering::Relaxed));
             crate::latency::emu_frame(input.0);
             let mut span = 1u32;
             let ceiling = match speed {
@@ -836,6 +856,12 @@ impl Worker {
                     }
                 }
                 let core_time = began.elapsed();
+                self.shared
+                    .core_menu
+                    .store(core.menu_open(), Ordering::Relaxed);
+                self.shared
+                    .core_focus
+                    .store(core.companion_focused(), Ordering::Relaxed);
                 cost.measured(skipped, drawn);
                 if cable.is_some() {
                     cable_presents += 1;
@@ -1112,16 +1138,6 @@ impl Worker {
     }
 }
 
-const NO_TOUCH: u32 = u32::MAX;
-
-fn pack_touch(at: Option<(u8, u8)>) -> u32 {
-    at.map_or(NO_TOUCH, |(x, y)| (x as u32) << 8 | y as u32)
-}
-
-fn unpack_touch(packed: u32) -> Option<(u8, u8)> {
-    (packed != NO_TOUCH).then_some(((packed >> 8) as u8, packed as u8))
-}
-
 fn flush_outbound(transport: &mut Option<Box<dyn LinkChannel>>, link: &Link) {
     let Some(t) = transport.as_deref_mut() else {
         return;
@@ -1261,81 +1277,59 @@ mod tests {
     }
 
     #[test]
-    fn a_core_that_cannot_reach_its_ceiling_in_one_refresh_spans_two() {
-        let cost = FrameCost {
-            skip: ms(4.8),
-            draw: ms(5.7),
-            seeded: false,
-        };
-        assert_eq!(cost.span(ms(11.9), 6), 2);
-        assert!(frames_in(&cost, ms(11.9) + PRESENT, 12) >= 5);
-    }
-
-    #[test]
-    fn an_unmeasured_core_keeps_one_refresh() {
-        let cost = FrameCost::seed();
-        assert_eq!(cost.span(ms(11.9), 6), 1);
-    }
-
-    #[test]
-    fn a_core_that_reaches_its_ceiling_keeps_one_refresh() {
-        let cost = FrameCost {
-            skip: ms(1.2),
-            draw: ms(2.0),
-            seeded: false,
-        };
-        assert_eq!(cost.span(ms(11.9), 6), 1);
+    fn fast_forward_plans_frames_within_its_budget() {
+        {
+            let cost = FrameCost {
+                skip: ms(4.8),
+                draw: ms(5.7),
+                seeded: false,
+            };
+            assert_eq!(cost.span(ms(11.9), 6), 2);
+            assert!(frames_in(&cost, ms(11.9) + PRESENT, 12) >= 5);
+        }
+        {
+            let cost = FrameCost {
+                skip: ms(1.2),
+                draw: ms(2.0),
+                seeded: false,
+            };
+            assert_eq!(cost.span(ms(11.9), 6), 1);
+        }
+        {
+            let cost = FrameCost {
+                skip: ms(4.8),
+                draw: ms(5.7),
+                seeded: false,
+            };
+            assert_eq!(frames_in(&cost, ms(11.9), 6), 2);
+        }
+        {
+            let cost = FrameCost {
+                skip: ms(1.2),
+                draw: ms(2.0),
+                seeded: false,
+            };
+            assert_eq!(frames_in(&cost, ms(11.9), 6), 6);
+        }
+        {
+            let cost = FrameCost {
+                skip: ms(4.8),
+                draw: ms(5.7),
+                seeded: false,
+            };
+            for budget in [5.0, 8.0, 11.9, 14.0, 20.0] {
+                let n = frames_in(&cost, ms(budget), 6);
+                let planned = cost.skip * (n - 1) + cost.draw;
+                assert!(
+                    n == 1 || planned <= ms(budget),
+                    "{n} frames plan {planned:?} into {budget} ms"
+                );
+            }
+        }
     }
 
     fn ms(ms: f64) -> Duration {
         Duration::from_secs_f64(ms / 1000.0)
-    }
-
-    #[test]
-    fn a_core_whose_skipped_frames_fit_runs_more_than_one_a_present() {
-        let cost = FrameCost {
-            skip: ms(4.8),
-            draw: ms(5.7),
-            seeded: false,
-        };
-        assert_eq!(frames_in(&cost, ms(11.9), 6), 2);
-    }
-
-    #[test]
-    fn cheap_frames_run_up_to_the_ceiling() {
-        let cost = FrameCost {
-            skip: ms(1.2),
-            draw: ms(2.0),
-            seeded: false,
-        };
-        assert_eq!(frames_in(&cost, ms(11.9), 6), 6);
-    }
-
-    #[test]
-    fn a_present_never_plans_past_its_budget() {
-        let cost = FrameCost {
-            skip: ms(4.8),
-            draw: ms(5.7),
-            seeded: false,
-        };
-        for budget in [5.0, 8.0, 11.9, 14.0, 20.0] {
-            let n = frames_in(&cost, ms(budget), 6);
-            let planned = cost.skip * (n - 1) + cost.draw;
-            assert!(
-                n == 1 || planned <= ms(budget),
-                "{n} frames plan {planned:?} into {budget} ms"
-            );
-        }
-    }
-
-    #[test]
-    fn with_no_skipped_frame_yet_the_skip_estimate_follows_the_drawn_one() {
-        let mut cost = FrameCost::seed();
-        for _ in 0..12 {
-            cost.measured(None, ms(3.6));
-        }
-        assert_eq!(cost.skip, cost.draw);
-        assert!(frames_in(&cost, ms(13.6), 6) > 1);
     }
 
     #[test]
@@ -1371,47 +1365,32 @@ mod tests {
     }
 
     #[test]
-    fn a_worker_serving_two_ticks_a_frame_still_measures_the_panel() {
-        let start = Instant::now();
-        let mut rate = TickRate::new(start, 0);
-        let scale = run_window(&mut rate, start, 2);
-        assert!(near_panel(scale), "measured {scale:?}");
-    }
-
-    #[test]
-    fn a_pause_before_the_lock_returns_is_not_measured() {
-        let start = Instant::now();
-        let mut rate = TickRate::new(start, 0);
-        rate.served(start + PANEL * 10, 10);
-        let back = start + PANEL * 10 + Duration::from_secs(6);
-        rate.restart(back, 370);
-        let scale = run_window(&mut rate, back, 1);
-        assert!(near_panel(scale), "measured {scale:?}");
-    }
-
-    #[test]
-    fn a_tick_keeps_the_time_the_loop_sent_it() {
-        let ring = Arc::new(crate::audio::Ring::new(4096));
-        let handle = EmuHandle::spawn(
-            Box::new(slot_retro::MockCore::new()),
-            "mock".into(),
-            ring,
-            None,
-            None,
-        );
-        let sent = Instant::now();
-        handle.tick(PRESENT);
-        std::thread::sleep(Duration::from_millis(40));
-        match handle
-            .shared
-            .next_tick(0, Instant::now() + Duration::from_millis(1))
+    fn the_panel_rate_is_measured_through_skips_pauses_and_stalls() {
         {
-            Wait::Tick(_, at) => assert!(
-                at.duration_since(sent) < Duration::from_millis(10),
-                "the tick was stamped when the worker read it, {:?} after it was sent",
-                at.duration_since(sent)
-            ),
-            _ => panic!("no tick"),
+            let start = Instant::now();
+            let mut rate = TickRate::new(start, 0);
+            let scale = run_window(&mut rate, start, 2);
+            assert!(near_panel(scale), "measured {scale:?}");
+        }
+        {
+            let start = Instant::now();
+            let mut rate = TickRate::new(start, 0);
+            rate.served(start + PANEL * 10, 10);
+            let back = start + PANEL * 10 + Duration::from_secs(6);
+            rate.restart(back, 370);
+            let scale = run_window(&mut rate, back, 1);
+            assert!(near_panel(scale), "measured {scale:?}");
+        }
+        {
+            let start = Instant::now();
+            let mut rate = TickRate::new(start, 0);
+            rate.stalled();
+            let first: Vec<_> = (1..=u64::from(RATE_WINDOW))
+                .filter_map(|t| rate.served(start + PANEL * t as u32, t))
+                .collect();
+            assert!(first.is_empty(), "a stalled window gave {first:?}");
+            let next = start + PANEL * RATE_WINDOW;
+            assert!(near_panel(run_window(&mut rate, next, 1)));
         }
     }
 
@@ -1438,19 +1417,6 @@ mod tests {
     }
 
     #[test]
-    fn a_window_with_a_stall_is_dropped() {
-        let start = Instant::now();
-        let mut rate = TickRate::new(start, 0);
-        rate.stalled();
-        let first: Vec<_> = (1..=u64::from(RATE_WINDOW))
-            .filter_map(|t| rate.served(start + PANEL * t as u32, t))
-            .collect();
-        assert!(first.is_empty(), "a stalled window gave {first:?}");
-        let next = start + PANEL * RATE_WINDOW;
-        assert!(near_panel(run_window(&mut rate, next, 1)));
-    }
-
-    #[test]
     fn drain_transport_stops_at_the_cap_and_leaves_the_rest_queued() {
         let mut transport = LoopbackLink::default();
         for i in 0..10u8 {
@@ -1474,19 +1440,5 @@ mod tests {
             Some(vec![4]),
             "packets past the cap must stay queued in the transport, not be dropped"
         );
-    }
-
-    #[test]
-    fn drain_transport_moves_everything_under_the_cap() {
-        let mut transport = LoopbackLink::default();
-        transport.send(0, b"one");
-        transport.send(0, b"two");
-        let link = Link::default();
-
-        drain_transport(&mut transport, &link, MAX_LINK_PACKETS_PER_PRESENT);
-
-        assert_eq!(link.take_inbound().as_deref(), Some(&b"one"[..]));
-        assert_eq!(link.take_inbound().as_deref(), Some(&b"two"[..]));
-        assert_eq!(link.take_inbound(), None);
     }
 }

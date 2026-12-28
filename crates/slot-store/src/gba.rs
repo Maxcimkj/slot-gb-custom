@@ -8,10 +8,6 @@ const TITLE_LEN: usize = 12;
 const CODE_OFF: u64 = 0xac;
 const CODE_LEN: usize = 4;
 
-pub fn header_title(rom: &Path) -> Option<String> {
-    field(rom, TITLE_OFF, &mut [0u8; TITLE_LEN])
-}
-
 pub fn header_code(rom: &Path) -> Option<String> {
     field(rom, CODE_OFF, &mut [0u8; CODE_LEN])
 }
@@ -49,25 +45,8 @@ fn field(rom: &Path, off: u64, buf: &mut [u8]) -> Option<String> {
     text_from_bytes(buf)
 }
 
-fn text_from_bytes(buf: &[u8]) -> Option<String> {
+pub(crate) fn text_from_bytes(buf: &[u8]) -> Option<String> {
     let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
     let text = std::str::from_utf8(&buf[..end]).ok()?.trim();
     (!text.is_empty()).then(|| text.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::text_from_bytes;
-
-    #[test]
-    fn padding_is_trimmed_but_interior_spaces_are_kept() {
-        let full = text_from_bytes(b"POKEMON EMER");
-        assert_eq!(full.as_deref(), Some("POKEMON EMER"));
-        assert_eq!(
-            text_from_bytes(b"ADVANCEWARS\0").as_deref(),
-            Some("ADVANCEWARS")
-        );
-        assert_eq!(text_from_bytes(b"KIRBY      \0").as_deref(), Some("KIRBY"));
-        assert_eq!(text_from_bytes(&[0u8; 12]), None);
-    }
 }

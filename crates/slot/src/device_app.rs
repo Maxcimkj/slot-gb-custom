@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use slot::app::BottomSource;
@@ -8,8 +7,6 @@ use slot::pacer::Pacer;
 use slot::screen::Screen;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
 use slot_power::{trace_first_frame, DevicePlatform};
-
-const CARD: &str = "/mnt/sdcard";
 
 const MIN_FRAME: Duration = Duration::from_millis(12);
 
@@ -25,9 +22,7 @@ pub fn run() {
     let audio = std::thread::Builder::new()
         .name("slot-audio-open".into())
         .spawn(slot::audio::opened_sink);
-    let root = std::env::var_os("SLOT_ROOT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(CARD));
+    let root = slot::root::card_root();
     let opened: Result<Box<dyn Surface>, _> = match slot::baseos::var("BASEOS_PLATFORM").as_deref()
     {
         Some("rk3568") => KmsSurface::new().map(|s| Box::new(s) as Box<dyn Surface>),
@@ -157,6 +152,10 @@ pub fn run() {
                 pass.draw_fps(shown, surface.window_size());
             }
         }
+        if let (Some(pass), Some(view)) = (ds.as_mut(), frontend.companion()) {
+            pass.set_grade(compositor.grade());
+            pass.upload_companion(view.w, view.h, view.px);
+        }
         let swap = Instant::now();
         let work = swap - began;
         if let Err(e) = surface.swap() {
@@ -174,6 +173,12 @@ pub fn run() {
                     draw_menu_below(&mut *surface, &mut frontend, &mut compositor, window)
                 }
                 BottomSource::DsScreen => draw_bottom(&mut *surface, pass, power),
+                BottomSource::Companion => draw_companion(
+                    &mut *surface,
+                    pass,
+                    frontend.companion().map(|_| frontend.screen_power()),
+                    frontend.focus_glow(),
+                ),
                 BottomSource::Black if bottom_blank => Ok(()),
                 BottomSource::Black => draw_bottom(&mut *surface, pass, None),
             };
@@ -342,6 +347,26 @@ fn draw_bottom(
     let panel = surface.window_size();
     match power {
         Some(t) => pass.draw_screen_powered(DsScreen::Bottom, panel, t),
+        None => pass.clear(panel),
+    }
+    let swapped = surface.swap();
+    surface.select_panel(0)?;
+    swapped
+}
+
+fn draw_companion(
+    surface: &mut dyn Surface,
+    pass: &DsPass,
+    power: Option<f32>,
+    glow: f32,
+) -> Result<(), slot_gfx::GfxError> {
+    surface.select_panel(1)?;
+    let panel = surface.window_size();
+    match power {
+        Some(t) => {
+            pass.draw_companion(panel, t);
+            pass.draw_border(panel, glow);
+        }
         None => pass.clear(panel),
     }
     let swapped = surface.swap();

@@ -1,13 +1,9 @@
 # Controls
 
-Four submenus for adjusting controls can be found in Settings → Controls.
+Two submenus for adjusting controls can be found in Settings → Controls.
 
-- **Shelf**: the keys for getting around the shelf. Previous Shelf, Next Shelf, Favorite and Remove Recent.
-- **Collections**: the keys for flipping through [collections](collections.md), Previous and Next.
-- **Shortcuts**: everything you do with a chord in game. Save and load states, brightness, blue light, shaders, palettes, color correction, screenshots, fast-forward, rewind and the [solar sensor](playing.md#solar-sensor).
-- **In-Game**: which console button each button on your device presses. This is where you'd swap A and B, or move Turbo A and Turbo B off X and Y.
-
-All four apply globally. The In-Game page is also in the in-game menu, for on-the-fly remapping.
+- **In-Game**: Maps physical controls on your device to in-game buttons.
+- **Shortcuts**: Save and load states, reset the game, open its guide, brightness, blue light, palettes, color correction, screenshots, fast-forward, rewind and the [solar sensor](playing.md#solar-sensor).
 
 ## Changing a button
 
@@ -21,17 +17,11 @@ It will say `Recording` while it waits for you to press a button or buttons.
 | <kbd>X</kbd> | Clear it, so nothing does it |
 | <kbd>Y</kbd> | Reset the whole page to the defaults |
 
-Shortcuts and shelf keys take a single button or two held together, like <kbd>L1</kbd> + <kbd>R1</kbd>. In-Game takes a single button or <kbd>MENU</kbd> plus a button.
+Shortcuts take a single button, two held together like <kbd>L1</kbd> + <kbd>R1</kbd>, or <kbd>MENU</kbd> plus a button. In-Game takes a single button or <kbd>MENU</kbd> plus a button.
 
 <kbd>SELECT</kbd>, <kbd>START</kbd> and <kbd>MENU</kbd> only work as the first button of a chord.
 
-If two rows end up on the same button, both get a warning triangle and slot shows a toast saying what it clashes with.
-
-## How chords work in game
-
-<kbd>SELECT</kbd> is still a button your game needs, so slot waits a moment before deciding. Press <kbd>SELECT</kbd> and then the second button within about half a second and you get the shortcut. Otherwise the game gets <kbd>SELECT</kbd>.
-
-For other chords, the first button goes to the game straight away and the second fires the shortcut.
+If two rows end up on the same button, both get a warning triangle and a toast saying what it clashes with.
 
 ## Default Controls
 
@@ -85,7 +75,10 @@ Hold <kbd>A</kbd>
 :   Open the settings menu
 
 <kbd>START</kbd>
-:   Choose which emulator runs the cart (GBA only)
+:   Choose which emulator runs the cart
+
+<kbd>SELECT</kbd>
+:   Open Cart Studio for the selected game
 
 Hold <kbd>Y</kbd>
 :   Add the game to a collection
@@ -124,7 +117,7 @@ Tap <kbd>MENU</kbd>
 :   Open the in-game menu
 
 Double tap <kbd>MENU</kbd>
-:   Open the save state switcher
+:   Open the [save state switcher](save-states.md)
 
 <kbd>SELECT</kbd> + <kbd>MENU</kbd>
 :   Link with another device running `slot`.
@@ -134,9 +127,6 @@ Double tap <kbd>MENU</kbd>
 
 <kbd>SELECT</kbd> + <kbd>L1</kbd>
 :   Load the most recent save state.
-
-<kbd>SELECT</kbd> + <kbd>B</kbd> / <kbd>A</kbd>
-:   Previous / next screen shader.
 
 <kbd>SELECT</kbd> + <kbd>Y</kbd>
 :   Toggle color correction.
@@ -163,39 +153,10 @@ Hold <kbd>Y</kbd>
 :   Turbo <kbd>B</kbd>
 
 <kbd>L1</kbd> / <kbd>R1</kbd>
-:   Stretch / back to the Scale setting.<br>Game Boy and Game Boy Color only.
+:   Stretch / back to the normal picture.<br>Game Boy and Game Boy Color only.
 
 </div>
-
-### Save State Switcher
-
-<div class="keys" markdown>
-
-<kbd>Left</kbd> / <kbd>Right</kbd>
-:   Flick through the states
-
-<kbd>A</kbd>
-:   Load the one on screen
-
-<kbd>Y</kbd>
-:   Delete the one on screen
-
-<kbd>X</kbd>
-:   Undo the last save or load, up to 30 seconds after
-
-<kbd>B</kbd>
-:   Back to the game
-
-</div>
-
-## Volume
-
-<kbd>VOL+</kbd> and <kbd>VOL&minus;</kbd> change the volume. 
-
-Press both together, or <kbd>SELECT</kbd> + <kbd>VOL+</kbd> or <kbd>VOL&minus;</kbd> to mute.
-
-The speaker and headphones each keep their own volume level and mute status.
 
 ## The left stick
 
-On devices with a left stick, it works as the D-pad. You can turn off Left Stick as D-Pad in Settings → Gameplay.
+On the RG 34XXSP the left stick is mapped to the D-pad.

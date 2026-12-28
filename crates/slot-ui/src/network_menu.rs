@@ -1,13 +1,12 @@
 use std::sync::OnceLock;
 
 use crate::draw::{Canvas, Draw, TexId};
-use crate::hud::HUD_INK;
-use crate::icon::symbols_font;
+use crate::icon::{self, symbols_font, Frame};
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
 use crate::quick_menu::{
-    draw_menu_ground, legend_y, visible_rows, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
-    QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, SCROLL_INSET, SCROLL_W, TYPE_DROP,
+    draw_menu_ground, draw_scroll, legend_y, scroll_bar, visible_rows, window, DIM_INK,
+    POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, TYPE_DROP,
     VALUE_MIN_SCALE,
 };
 use crate::slot_chrome::MOUTH_H;
@@ -20,12 +19,14 @@ pub struct NetLine {
     pub value: Option<[NetFace; 2]>,
     pub lock: bool,
     pub bars: Option<u8>,
+    pub check: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NetIcons {
     pub bars: [[NetFace; 2]; 4],
     pub lock: [NetFace; 2],
+    pub check: [[NetFace; 2]; 2],
 }
 
 pub struct NetworkList<'a> {
@@ -52,60 +53,24 @@ const NET_GLYPHS: [char; 5] = [
     LOCK,
 ];
 
-#[derive(Clone, Copy)]
-struct Frame {
-    w: u32,
-    h: u32,
-    left: i32,
-    top: i32,
-}
-
-fn frame_at(px: f32, glyphs: &[char]) -> Option<Frame> {
-    let font = symbols_font()?;
-    let (mut left, mut right, mut top, mut bottom) = (i32::MAX, i32::MIN, i32::MIN, i32::MAX);
-    for &ch in glyphs {
-        let m = font.metrics(ch, px);
-        left = left.min(m.xmin);
-        right = right.max(m.xmin + m.width as i32);
-        top = top.max(m.ymin + m.height as i32);
-        bottom = bottom.min(m.ymin);
-    }
-    Some(Frame {
-        w: (right - left).max(1) as u32,
-        h: (top - bottom).max(1) as u32,
-        left,
-        top,
-    })
-}
-
 fn frame() -> Option<Frame> {
     static FRAME: OnceLock<Option<Frame>> = OnceLock::new();
-    *FRAME.get_or_init(|| frame_at(NET_ICON_PX, &NET_GLYPHS))
+    *FRAME.get_or_init(|| Some(icon::frame(symbols_font()?, NET_ICON_PX, NET_GLYPHS, false)))
 }
 
 fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
-    let (Some(font), Some(f)) = (symbols_font(), frame_at(px, glyphs)) else {
+    let Some(font) = symbols_font() else {
         return UndoFace {
             rgba: vec![0; 4],
             w: 1,
             h: 1,
         };
     };
-    let (m, cov) = font.rasterize(ch, px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-    let mut rgba = vec![0u8; (f.w * f.h * 4) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = (x0 + gx as i32, y0 + gy as i32);
-            if dx < 0 || dy < 0 || dx >= f.w as i32 || dy >= f.h as i32 {
-                continue;
-            }
-            let at = ((dy as u32 * f.w + dx as u32) * 4) as usize;
-            rgba[at..at + 3].copy_from_slice(&ink);
-            rgba[at + 3] = cov[gy * m.width + gx];
-        }
-    }
+    let f = icon::frame(font, px, glyphs.iter().copied(), false);
+    let rgba = icon::glyph_in(font, f, ch, px)
+        .into_iter()
+        .flat_map(|a| [ink[0], ink[1], ink[2], a])
+        .collect();
     UndoFace {
         rgba,
         w: f.w,
@@ -132,9 +97,61 @@ pub fn wifi_face(bars: u8, ink: [u8; 3]) -> UndoFace {
     )
 }
 
+const ALERT_PX: f32 = 16.0;
+
+pub fn alert_face(ink: [u8; 3]) -> UndoFace {
+    crate::icon::icon_face(crate::icon::Icon::Alert, ALERT_PX, ink)
+}
+
 pub fn net_lock_face(lit: bool) -> UndoFace {
     let ink = if lit { MENU_INK } else { DIM_INK };
     glyph_face(LOCK, NET_ICON_PX, &NET_GLYPHS, ink)
+}
+
+const CHECK_PX: u32 = 28;
+const CHECK_RADIUS: f32 = 6.0;
+const CHECK_LINE: f32 = 2.5;
+const CHECK_STROKE: f32 = 1.9;
+const CHECK_MARK: [(f32, f32); 3] = [(7.5, 14.5), (12.0, 19.0), (20.5, 9.5)];
+
+fn from_segment(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let along = ((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (dx * dx + dy * dy);
+    let t = along.clamp(0.0, 1.0);
+    (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+}
+
+pub fn check_box_face(checked: bool, lit: bool) -> UndoFace {
+    let ink = if lit { MENU_INK } else { DIM_INK };
+    let half = CHECK_PX as f32 / 2.0;
+    let mut rgba = Vec::with_capacity((CHECK_PX * CHECK_PX * 4) as usize);
+    for y in 0..CHECK_PX {
+        for x in 0..CHECK_PX {
+            let p = (x as f32 + 0.5, y as f32 + 0.5);
+            let q = (
+                (p.0 - half).abs() - (half - CHECK_RADIUS),
+                (p.1 - half).abs() - (half - CHECK_RADIUS),
+            );
+            let inside = CHECK_RADIUS - q.0.max(0.0).hypot(q.1.max(0.0)) - q.0.max(q.1).min(0.0);
+            let mut cover = inside.clamp(0.0, 1.0);
+            if checked {
+                let mark = from_segment(p, CHECK_MARK[0], CHECK_MARK[1]).min(from_segment(
+                    p,
+                    CHECK_MARK[1],
+                    CHECK_MARK[2],
+                ));
+                cover *= (mark - CHECK_STROKE + 0.5).clamp(0.0, 1.0);
+            } else {
+                cover *= (CHECK_LINE + 1.0 - inside).clamp(0.0, 1.0);
+            }
+            rgba.extend([ink[0], ink[1], ink[2], (cover * 255.0) as u8]);
+        }
+    }
+    UndoFace {
+        rgba,
+        w: CHECK_PX,
+        h: CHECK_PX,
+    }
 }
 
 fn icon_size() -> (f32, f32) {
@@ -158,12 +175,7 @@ fn glyph_top(row_top: f32, h: f32) -> f32 {
 }
 
 pub fn net_window(canvas: Canvas, count: usize, selected: usize) -> (usize, usize) {
-    let fits = visible_rows(canvas);
-    if count <= fits {
-        return (0, count);
-    }
-    let start = selected.saturating_sub(fits / 2).min(count - fits);
-    (start, fits)
+    window(count, visible_rows(canvas), selected)
 }
 
 pub fn net_row_top(canvas: Canvas, count: usize, selected: usize, at: usize) -> f32 {
@@ -212,6 +224,12 @@ impl NetworkList<'_> {
                 push(out, icons.lock[lit as usize], x, gy);
                 end = x;
             }
+            if let (Some(check), Some(icons)) = (line.check, self.icons) {
+                let face = icons.check[check as usize][lit as usize];
+                let x = right - face.1 as f32;
+                push(out, face, x, glyph_top(top, face.2 as f32));
+                end = x;
+            }
             if let Some(value) = line.value {
                 let (tex, w, h) = value[lit as usize];
                 let x = right - (w as f32 - pad);
@@ -257,27 +275,8 @@ impl NetworkList<'_> {
             }
         }
         if len < count {
-            let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
             let y = net_row_top(self.canvas, count, self.selected, start);
-            let h = QUICK_PITCH * len as f32;
-            let thumb_h = h / count as f32;
-            let along = self.selected as f32 / (count - 1) as f32;
-            let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y,
-                w: SCROLL_W,
-                h,
-                colour: [ink[0], ink[1], ink[2], 0.3],
-            });
-            let lit = HUD_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y: y + (h - thumb_h) * along,
-                w: SCROLL_W,
-                h: thumb_h,
-                colour: [lit[0], lit[1], lit[2], 1.0],
-            });
+            draw_scroll(self.canvas, scroll_bar(y, len, count, self.selected), out);
         }
     }
 }
@@ -330,21 +329,16 @@ pub fn pair_text_width(canvas: Canvas) -> f32 {
 }
 
 pub fn pair_face(text: &str, slot: PairSlot, max_w: f32) -> UndoFace {
-    let Some(font) = crate::text::label_font() else {
-        return UndoFace {
-            rgba: Vec::new(),
-            w: 0,
-            h: 0,
-        };
-    };
     let px = slot.px();
-    let layout = crate::text::fit(font, text, max_w, 1, px, 12.0);
-    let ink = crate::text::line_width(font, &layout.lines.join(""), layout.px, layout.tracking)
-        .ceil() as u32;
-    let (w, h) = (ink.max(1), (px * 1.4).ceil() as u32);
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    crate::text::draw_centred(&mut rgba, w, h, &layout, slot.ink());
-    UndoFace { rgba, w, h }
+    crate::text::line_face(
+        text,
+        max_w,
+        px,
+        12.0,
+        (px * 1.4).ceil() as u32,
+        0,
+        slot.ink(),
+    )
 }
 
 pub struct PairScreen<'a> {

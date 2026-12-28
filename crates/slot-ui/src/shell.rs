@@ -10,6 +10,24 @@ pub enum Finish {
     Glitter,
 }
 
+impl Finish {
+    pub fn stored(self) -> ShellFinish {
+        match self {
+            Finish::Solid => ShellFinish::Solid,
+            Finish::Translucent => ShellFinish::Clear,
+            Finish::Glitter => ShellFinish::Glitter,
+        }
+    }
+
+    pub fn from_stored(finish: ShellFinish) -> Finish {
+        match finish {
+            ShellFinish::Solid => Finish::Solid,
+            ShellFinish::Clear => Finish::Translucent,
+            ShellFinish::Glitter => Finish::Glitter,
+        }
+    }
+}
+
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Shell {
     pub colour: [u8; 3],
@@ -113,12 +131,7 @@ fn gba_code(cart: &Cart) -> String {
 
 fn chosen_shell(cart: &Cart) -> Option<Shell> {
     let choice = cart.shell?;
-    let finish = match choice.finish {
-        ShellFinish::Solid => Finish::Solid,
-        ShellFinish::Clear => Finish::Translucent,
-        ShellFinish::Glitter => Finish::Glitter,
-    };
-    Some(shell(choice.colour, finish))
+    Some(shell(choice.colour, Finish::from_stored(choice.finish)))
 }
 
 pub fn gba_shell_for(code: &str) -> Shell {
@@ -150,59 +163,6 @@ fn flag_shell(class: Class) -> Shell {
         Class::DualMode => DUAL_MODE_SHELL,
         Class::ColourOnly => GB_CLEAR_SHELL,
     }
-}
-
-pub fn table_keys() -> Vec<&'static str> {
-    EXACT.iter().map(|(k, _)| *k).collect()
-}
-
-pub fn gba_plastics() -> Vec<[u8; 3]> {
-    let mut colours = vec![DEFAULT_SHELL.colour, FAMILY[0].1.colour];
-    colours.extend(EXACT.iter().map(|(_, s)| s.colour));
-    unique(colours)
-}
-
-pub fn gb_plastics() -> Vec<[u8; 3]> {
-    let mut colours = vec![
-        DMG_SHELL.colour,
-        DUAL_MODE_SHELL.colour,
-        GB_CLEAR_SHELL.colour,
-    ];
-    colours.extend(
-        GB_CODES
-            .iter()
-            .chain(GB_OVERSEAS_TITLES)
-            .map(|(_, s)| s.colour),
-    );
-    unique(colours)
-}
-
-fn unique(colours: Vec<[u8; 3]>) -> Vec<[u8; 3]> {
-    let mut out = Vec::new();
-    for colour in colours {
-        if !out.contains(&colour) {
-            out.push(colour);
-        }
-    }
-    out
-}
-
-pub fn gb_table_shells() -> Vec<Shell> {
-    GB_CODES
-        .iter()
-        .chain(GB_OVERSEAS_TITLES)
-        .map(|(_, s)| *s)
-        .collect()
-}
-
-pub fn lookup_order_is_exact_then_family_then_default() -> bool {
-    const A: Shell = shell([1, 1, 1], Finish::Solid);
-    const B: Shell = shell([2, 2, 2], Finish::Solid);
-    let exact = [("MSK", A)];
-    let family = [(b'M', B)];
-    lookup("MSKE", &exact, &family) == A
-        && lookup("MPOE", &exact, &family) == B
-        && lookup("ZZZZ", &exact, &family) == DEFAULT_SHELL
 }
 
 fn lookup(code: &str, exact: &[(&str, Shell)], family: &[(u8, Shell)]) -> Shell {

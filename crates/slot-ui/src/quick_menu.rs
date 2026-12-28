@@ -86,6 +86,7 @@ pub enum QuickRow {
     UndoLoad,
     Guide,
     ScGuide,
+    ScMenu,
     Network,
     Wifi,
     WifiPower,
@@ -93,20 +94,24 @@ pub enum QuickRow {
     CheckUpdates,
     Server,
     Romm,
-    Nickname,
     RommProtocol,
     RommServer,
     RommPort,
     RommSelfSigned,
     RommPair,
     RommStatus,
+    RommIssues,
     RommPairedServer,
     RommDisconnect,
     Overlay,
+    Apps,
+    ScPokedaisyMenu,
+    ScPokedaisyQuick,
+    ScPokedaisyHud,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 92 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 97 + cfg!(feature = "nds") as usize] = [
         QuickRow::Screen,
         QuickRow::DateTime,
         QuickRow::About,
@@ -184,6 +189,7 @@ impl QuickRow {
         QuickRow::UndoLoad,
         QuickRow::Guide,
         QuickRow::ScGuide,
+        QuickRow::ScMenu,
         QuickRow::Network,
         QuickRow::Wifi,
         QuickRow::WifiPower,
@@ -191,27 +197,32 @@ impl QuickRow {
         QuickRow::CheckUpdates,
         QuickRow::Server,
         QuickRow::Romm,
-        QuickRow::Nickname,
         QuickRow::RommProtocol,
         QuickRow::RommServer,
         QuickRow::RommPort,
         QuickRow::RommSelfSigned,
         QuickRow::RommPair,
         QuickRow::RommStatus,
+        QuickRow::RommIssues,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
         QuickRow::Overlay,
+        QuickRow::Apps,
+        QuickRow::ScPokedaisyMenu,
+        QuickRow::ScPokedaisyQuick,
+        QuickRow::ScPokedaisyHud,
     ];
 
-    pub const MAIN: [QuickRow; 5] = [
+    pub const MAIN: [QuickRow; 6] = [
         QuickRow::General,
         QuickRow::Controls,
         QuickRow::Screen,
         QuickRow::Network,
+        QuickRow::Apps,
         QuickRow::About,
     ];
 
-    pub const GENERAL: [QuickRow; 8] = [
+    pub const GENERAL: [QuickRow; 7] = [
         QuickRow::Theme,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
@@ -219,7 +230,6 @@ impl QuickRow {
         QuickRow::Recents,
         QuickRow::Wifi,
         QuickRow::DateTime,
-        QuickRow::Nickname,
     ];
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
@@ -233,13 +243,14 @@ impl QuickRow {
         QuickRow::CheckUpdates,
     ];
 
-    pub const ROMM: [QuickRow; 8] = [
+    pub const ROMM: [QuickRow; 9] = [
         QuickRow::RommProtocol,
         QuickRow::RommServer,
         QuickRow::RommPort,
         QuickRow::RommSelfSigned,
         QuickRow::RommPair,
         QuickRow::RommStatus,
+        QuickRow::RommIssues,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
     ];
@@ -252,8 +263,9 @@ impl QuickRow {
         QuickRow::RommPair,
     ];
 
-    pub const ROMM_PAIRED: [QuickRow; 3] = [
+    pub const ROMM_PAIRED: [QuickRow; 4] = [
         QuickRow::RommStatus,
+        QuickRow::RommIssues,
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
     ];
@@ -289,7 +301,8 @@ impl QuickRow {
         QuickRow::GameTurboB,
     ];
 
-    pub const SHORTCUTS: [QuickRow; 17] = [
+    pub const SHORTCUTS: [QuickRow; 21] = [
+        QuickRow::ScMenu,
         QuickRow::ScSave,
         QuickRow::ScLoad,
         QuickRow::ScReset,
@@ -307,6 +320,9 @@ impl QuickRow {
         QuickRow::ScPaletteNext,
         QuickRow::ScSunlightDown,
         QuickRow::ScSunlightUp,
+        QuickRow::ScPokedaisyMenu,
+        QuickRow::ScPokedaisyQuick,
+        QuickRow::ScPokedaisyHud,
     ];
 
     pub const SCREEN: [QuickRow; 4] = [
@@ -372,8 +388,7 @@ impl QuickRow {
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::Wifi
-            | QuickRow::DateTime
-            | QuickRow::Nickname => &QuickRow::GENERAL,
+            | QuickRow::DateTime => &QuickRow::GENERAL,
             QuickRow::WifiPower | QuickRow::Networks => &QuickRow::WIFI,
             QuickRow::FetchArt | QuickRow::Romm | QuickRow::Server | QuickRow::CheckUpdates => {
                 &QuickRow::NETWORK
@@ -386,6 +401,7 @@ impl QuickRow {
             | QuickRow::RommSelfSigned
             | QuickRow::RommPair
             | QuickRow::RommStatus
+            | QuickRow::RommIssues
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect => &QuickRow::ROMM,
             QuickRow::ControlsShelf
@@ -422,7 +438,7 @@ impl QuickRow {
             QuickRow::GbShader => Some(QuickRow::ScreenGb),
             QuickRow::Shader => Some(QuickRow::Settings),
             QuickRow::GameUp => Some(QuickRow::ControlsInGame),
-            QuickRow::ScSave => Some(QuickRow::Shortcuts),
+            QuickRow::ScMenu => Some(QuickRow::Shortcuts),
             QuickRow::Theme => Some(QuickRow::General),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
@@ -519,7 +535,6 @@ impl QuickRow {
             QuickRow::Networks => "Network",
             QuickRow::CheckUpdates => "Check for Updates",
             QuickRow::Server => "Gamebit",
-            QuickRow::Nickname => "Nickname",
             QuickRow::Romm => "RomM",
             QuickRow::RommProtocol => "Protocol",
             QuickRow::RommServer | QuickRow::RommPairedServer => "Server",
@@ -527,6 +542,7 @@ impl QuickRow {
             QuickRow::RommSelfSigned => "Accept Self-Signed",
             QuickRow::RommPair => "Pair",
             QuickRow::RommStatus => "Status",
+            QuickRow::RommIssues => "Issues",
             QuickRow::RommDisconnect => "Disconnect",
             QuickRow::Controls => "Controls",
             QuickRow::ControlsShelf => "Shelf",
@@ -561,7 +577,11 @@ impl QuickRow {
             | QuickRow::ScSunlightUp
             | QuickRow::ScSunlightDown
             | QuickRow::ScReset
-            | QuickRow::ScGuide => self.shortcut().map_or("", Shortcut::label),
+            | QuickRow::ScGuide
+            | QuickRow::ScMenu
+            | QuickRow::ScPokedaisyMenu
+            | QuickRow::ScPokedaisyQuick
+            | QuickRow::ScPokedaisyHud => self.shortcut().map_or("", Shortcut::label),
             QuickRow::ShelfPrev
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite
@@ -575,6 +595,7 @@ impl QuickRow {
             QuickRow::ScreenGbc => "Game Boy Color",
             QuickRow::ScreenGb => "Game Boy",
             QuickRow::Overlay => "Overlay",
+            QuickRow::Apps => "Apps",
         }
     }
 
@@ -611,13 +632,14 @@ impl QuickRow {
                 | QuickRow::Network
                 | QuickRow::Wifi
                 | QuickRow::Networks
+                | QuickRow::Apps
                 | QuickRow::CheckUpdates
                 | QuickRow::Server
                 | QuickRow::Romm
-                | QuickRow::Nickname
                 | QuickRow::RommServer
                 | QuickRow::RommPort
                 | QuickRow::RommPair
+                | QuickRow::RommIssues
                 | QuickRow::RommDisconnect
         )
     }
@@ -659,6 +681,10 @@ impl QuickRow {
             QuickRow::ScSunlightDown => Shortcut::SunlightDown,
             QuickRow::ScReset => Shortcut::Reset,
             QuickRow::ScGuide => Shortcut::Guide,
+            QuickRow::ScMenu => Shortcut::Menu,
+            QuickRow::ScPokedaisyMenu => Shortcut::PokedaisyMenu,
+            QuickRow::ScPokedaisyQuick => Shortcut::PokedaisyQuick,
+            QuickRow::ScPokedaisyHud => Shortcut::PokedaisyHud,
             _ => return None,
         })
     }
@@ -694,11 +720,6 @@ impl QuickRow {
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum QuickValue {
-    Speed1_5,
-    Speed2,
-    Speed3,
-    Speed4,
-    Speed6,
     On,
     Off,
     Lcd3x,
@@ -730,13 +751,6 @@ pub enum QuickValue {
     Level13,
     Level14,
     Level15,
-    SpFrame,
-    Integer,
-    Fit,
-    Classic,
-    FullScreen,
-    Mix,
-    Ghosting,
     Https,
     Http,
     All,
@@ -744,12 +758,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 47] = [
-        QuickValue::Speed1_5,
-        QuickValue::Speed2,
-        QuickValue::Speed3,
-        QuickValue::Speed4,
-        QuickValue::Speed6,
+    pub const ALL: [QuickValue; 35] = [
         QuickValue::On,
         QuickValue::Off,
         QuickValue::Lcd3x,
@@ -781,13 +790,6 @@ impl QuickValue {
         QuickValue::Level13,
         QuickValue::Level14,
         QuickValue::Level15,
-        QuickValue::SpFrame,
-        QuickValue::Integer,
-        QuickValue::Fit,
-        QuickValue::Classic,
-        QuickValue::FullScreen,
-        QuickValue::Mix,
-        QuickValue::Ghosting,
         QuickValue::Https,
         QuickValue::Http,
         QuickValue::All,
@@ -819,11 +821,6 @@ impl QuickValue {
 
     pub fn text(self) -> &'static str {
         match self {
-            QuickValue::Speed1_5 => "1.5×",
-            QuickValue::Speed2 => "2×",
-            QuickValue::Speed3 => "3×",
-            QuickValue::Speed4 => "4×",
-            QuickValue::Speed6 => "6×",
             QuickValue::On => "On",
             QuickValue::Off => "Off",
             QuickValue::Lcd3x => "LCD",
@@ -857,13 +854,6 @@ impl QuickValue {
             QuickValue::Level13 => "13",
             QuickValue::Level14 => "14",
             QuickValue::Level15 => "15",
-            QuickValue::SpFrame => "SP Screen",
-            QuickValue::Integer => "Integer",
-            QuickValue::Fit => "Fit",
-            QuickValue::Classic => "Classic",
-            QuickValue::FullScreen => "Full Screen",
-            QuickValue::Mix => "Mix",
-            QuickValue::Ghosting => "Ghosting",
             QuickValue::Https => "HTTPS",
             QuickValue::Http => "HTTP",
         }
@@ -871,18 +861,6 @@ impl QuickValue {
 
     pub fn level(n: u8) -> QuickValue {
         QuickValue::LEVELS[usize::from(n).min(QuickValue::LEVELS.len() - 1)]
-    }
-
-    pub fn speed(quarters: u8) -> Option<QuickValue> {
-        match quarters {
-            0 => Some(QuickValue::Off),
-            6 => Some(QuickValue::Speed1_5),
-            8 => Some(QuickValue::Speed2),
-            12 => Some(QuickValue::Speed3),
-            16 => Some(QuickValue::Speed4),
-            24 => Some(QuickValue::Speed6),
-            _ => None,
-        }
     }
 
     pub fn flag(on: bool) -> QuickValue {
@@ -968,12 +946,6 @@ pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
     quick_text_face(text, if lit { MENU_INK } else { DIM_INK })
 }
 
-const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
-
-pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face(text, if lit { DIM_INK } else { FAINT_INK })
-}
-
 pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
     let words = quick_value_face(text, lit);
     let (Some((cov, iw, ih)), Some(label)) = (
@@ -1008,23 +980,15 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
 }
 
 pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
-    let Some(font) = text::label_font() else {
-        return UndoFace {
-            rgba: Vec::new(),
-            w: 0,
-            h: 0,
-        };
-    };
-    let layout = text::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX);
-    let set = layout
-        .lines
-        .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
-        .fold(0.0, f32::max);
-    let w = set.ceil() as u32 + 2 * MENU_PAD;
-    let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
-    text::draw_centred(&mut rgba, w, MENU_H, &layout, colour);
-    UndoFace { rgba, w, h: MENU_H }
+    text::line_face(
+        label,
+        OUT_W as f32,
+        MENU_PX,
+        MENU_PX,
+        MENU_H,
+        MENU_PAD,
+        colour,
+    )
 }
 
 pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
@@ -1044,6 +1008,10 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
         with_hint(button_face(ButtonLegend::X), "Clear", hint, false),
         with_hint(button_face(ButtonLegend::Y), "Reset All", hint, true),
     ]
+}
+
+pub fn select_legend_face(ink: [u8; 3], word: &str) -> UndoFace {
+    with_hint(button_face(ButtonLegend::Select), word, Some(ink), true)
 }
 
 pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
@@ -1071,11 +1039,7 @@ pub fn add_legend(ink: [u8; 3], n: usize) -> UndoFace {
 
 pub fn quick_description_face(lines: &[&str]) -> UndoFace {
     let Some(font) = text::label_font() else {
-        return UndoFace {
-            rgba: Vec::new(),
-            w: 0,
-            h: 0,
-        };
+        return UndoFace::default();
     };
     let line_h = (DESCRIPTION_PX * 1.4).ceil() as u32;
     let faces: Vec<(Vec<u8>, u32)> = lines
@@ -1196,26 +1160,16 @@ pub fn fetch_legends(ink: [u8; 3]) -> UndoFace {
     with_hint(button_face(ButtonLegend::B), "Stop", Some(ink), true)
 }
 
-fn small_button(which: ButtonLegend) -> UndoFace {
-    let (src, w, h) = button_legend(which);
+pub fn print_stop_legend(ink: [u8; 3]) -> UndoFace {
+    let (src, w, h) = button_legend(ButtonLegend::B);
     let side = PRINT_STOP_BUTTON;
     let rgba = crate::art::cover_rgba(src, w, h, side, side).unwrap_or_default();
-    UndoFace {
+    let button = UndoFace {
         rgba,
         w: side,
         h: side,
-    }
-}
-
-pub fn print_stop_legend(ink: [u8; 3]) -> UndoFace {
-    with_hint(small_button(ButtonLegend::B), "Stop", Some(ink), true)
-}
-
-pub fn small_prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
-    [
-        with_hint(small_button(ButtonLegend::B), no, Some(ink), true),
-        with_hint(small_button(ButtonLegend::A), yes, Some(ink), true),
-    ]
+    };
+    with_hint(button, "Stop", Some(ink), true)
 }
 
 pub fn fetch_skip_legend(ink: [u8; 3]) -> UndoFace {
@@ -1260,7 +1214,12 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 }
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
-fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
+pub(crate) fn with_hint(
+    button: UndoFace,
+    label: &str,
+    ink: Option<[u8; 3]>,
+    hint_on_right: bool,
+) -> UndoFace {
     let word = match ink {
         Some(ink) => word_ink(label, ink),
         None => word_face(label),
@@ -1399,8 +1358,7 @@ pub struct QuickMenu<'a> {
     pub clock: Option<[(TexId, u32, u32); 2]>,
     pub wallpaper: Option<[(TexId, u32, u32); 2]>,
     pub networks: Option<[(TexId, u32, u32); 2]>,
-    pub romm: [Option<[(TexId, u32, u32); 2]>; 4],
-    pub nickname: Option<[(TexId, u32, u32); 2]>,
+    pub romm: [Option<[(TexId, u32, u32); 2]>; 5],
     pub faces: Option<&'a QuickMenuFaces>,
     pub ground: Option<MenuGround>,
     pub palette: Option<[(TexId, u32, u32); 2]>,
@@ -1473,7 +1431,7 @@ impl QuickMenu<'_> {
                 }
                 QuickRow::RommPort => self.romm[2].map(|c| c[lit as usize]),
                 QuickRow::RommStatus => self.romm[3].map(|c| c[lit as usize]),
-                QuickRow::Nickname => self.nickname.map(|c| c[lit as usize]),
+                QuickRow::RommIssues => self.romm[4].map(|c| c[lit as usize]),
                 QuickRow::Palette | QuickRow::GbPalette => self.palette.map(|c| c[lit as usize]),
                 QuickRow::Overlay => self.overlay.map(|c| c[lit as usize]),
                 _ if row.binds() => self
@@ -1500,23 +1458,7 @@ impl QuickMenu<'_> {
             });
         }
         if let Some(bar) = quick_scroll(self.canvas, self.row, self.hidden) {
-            let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
-            let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y: bar.y,
-                w: SCROLL_W,
-                h: bar.h,
-                colour: [ink[0], ink[1], ink[2], 0.3],
-            });
-            let lit = crate::hud::HUD_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y: bar.thumb_y,
-                w: SCROLL_W,
-                h: bar.thumb_h,
-                colour: [lit[0], lit[1], lit[2], 1.0],
-            });
+            draw_scroll(self.canvas, bar, out);
         }
         if let Some((tex, w, h)) = self.description {
             let y = self.canvas.h - MOUTH_H - h as f32 - DESCRIPTION_GAP;
@@ -1576,9 +1518,9 @@ pub const QUICK_VISIBLE: usize = 6;
 
 const PANEL_VISIBLE: usize = 3;
 
-pub(crate) const SCROLL_INSET: f32 = 12.0;
+const SCROLL_INSET: f32 = 12.0;
 
-pub(crate) const SCROLL_W: f32 = 4.0;
+const SCROLL_W: f32 = 4.0;
 
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub struct QuickScroll {
@@ -1615,13 +1557,21 @@ fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
 
 pub fn quick_window(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> (usize, usize) {
     let count = selected.shown(hidden).len();
-    let fits = visible(canvas, selected.page());
-    if !scrolls(selected.page()) || count <= fits {
+    if !scrolls(selected.page()) {
         return (0, count);
     }
-    let at = selected.position(hidden);
-    let start = at.saturating_sub(fits / 2).min(count - fits);
-    (start, fits)
+    window(
+        count,
+        visible(canvas, selected.page()),
+        selected.position(hidden),
+    )
+}
+
+pub(crate) fn window(count: usize, fits: usize, at: usize) -> (usize, usize) {
+    if count <= fits {
+        return (0, count);
+    }
+    (at.saturating_sub(fits / 2).min(count - fits), fits)
 }
 
 pub fn quick_scroll(
@@ -1635,15 +1585,39 @@ pub fn quick_scroll(
         return None;
     }
     let y = quick_row_top_at(canvas, shown[start], selected, hidden);
+    Some(scroll_bar(y, len, shown.len(), selected.position(hidden)))
+}
+
+pub(crate) fn scroll_bar(y: f32, len: usize, count: usize, at: usize) -> QuickScroll {
     let h = QUICK_PITCH * len as f32;
-    let thumb_h = h / shown.len() as f32;
-    let along = selected.position(hidden) as f32 / (shown.len() - 1) as f32;
-    Some(QuickScroll {
+    let thumb_h = h / count as f32;
+    let along = at as f32 / (count - 1) as f32;
+    QuickScroll {
         y,
         h,
         thumb_y: y + (h - thumb_h) * along,
         thumb_h,
-    })
+    }
+}
+
+pub(crate) fn draw_scroll(canvas: Canvas, bar: QuickScroll, out: &mut Vec<Draw>) {
+    let x = canvas.w - SCROLL_INSET - SCROLL_W;
+    let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
+    out.push(Draw::Rect {
+        x,
+        y: bar.y,
+        w: SCROLL_W,
+        h: bar.h,
+        colour: [ink[0], ink[1], ink[2], 0.3],
+    });
+    let lit = crate::hud::HUD_INK.map(|c| f32::from(c) / 255.0);
+    out.push(Draw::Rect {
+        x,
+        y: bar.thumb_y,
+        w: SCROLL_W,
+        h: bar.thumb_h,
+        colour: [lit[0], lit[1], lit[2], 1.0],
+    });
 }
 
 pub fn quick_row_top_at(
