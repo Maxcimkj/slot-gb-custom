@@ -727,6 +727,7 @@ pub enum QuickValue {
     Dot,
     Simpletex,
     Shimmerless,
+    ShimmerlessGrid,
     Dark,
     Light,
     Show,
@@ -757,7 +758,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 34] = [
+    pub const ALL: [QuickValue; 35] = [
         QuickValue::On,
         QuickValue::Off,
         QuickValue::Lcd3x,
@@ -765,6 +766,7 @@ impl QuickValue {
         QuickValue::Dot,
         QuickValue::Simpletex,
         QuickValue::Shimmerless,
+        QuickValue::ShimmerlessGrid,
         QuickValue::Dark,
         QuickValue::Light,
         QuickValue::Show,
@@ -826,6 +828,7 @@ impl QuickValue {
             QuickValue::Dot => "Dot",
             QuickValue::Simpletex => "Simpletex",
             QuickValue::Shimmerless => "Shimmerless",
+            QuickValue::ShimmerlessGrid => "Shimmerless Grid",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",
